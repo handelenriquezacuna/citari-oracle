@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""gen-full-script.py - Regenera database/scripts/08-full-script.sql por
+"""gen-full-script.py - Regenera database/sqlserver-legacy/08-full-script.sql por
 concatenacion literal de 01-07, con encabezados de seccion. Uso:
 
     python3 scripts/gen-full-script.py
@@ -9,7 +9,7 @@ concatenacion literal de 01-07, con encabezados de seccion. Uso:
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-SCRIPTS_DIR = REPO_ROOT / "database" / "scripts"
+SCRIPTS_DIR = REPO_ROOT / "database" / "sqlserver-legacy"
 OUTPUT_PATH = SCRIPTS_DIR / "08-full-script.sql"
 
 SOURCES = [

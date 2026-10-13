@@ -55,13 +55,13 @@ run_script() {
         -i "/scripts/$(basename "$file")"
 }
 
-run_script "database/scripts/01-create-database.sql"
-run_script "database/scripts/02-create-tables.sql"
-run_script "database/scripts/03-seed-data.sql"
-run_script "database/scripts/04-procedures.sql"
-run_script "database/scripts/05-functions.sql"
-run_script "database/scripts/06-views.sql"
-run_script "database/scripts/07-triggers.sql"
+run_script "database/sqlserver-legacy/01-create-database.sql"
+run_script "database/sqlserver-legacy/02-create-tables.sql"
+run_script "database/sqlserver-legacy/03-seed-data.sql"
+run_script "database/sqlserver-legacy/04-procedures.sql"
+run_script "database/sqlserver-legacy/05-functions.sql"
+run_script "database/sqlserver-legacy/06-views.sql"
+run_script "database/sqlserver-legacy/07-triggers.sql"
 
 # ── 5. Listo ─────────────────────────────────────────────────────────────────
 echo ""

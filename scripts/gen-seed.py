@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""gen-seed.py - Generador determinista de database/scripts/03-seed-data.sql.
+"""gen-seed.py - Generador determinista de database/sqlserver-legacy/03-seed-data.sql.
 
 Emite el seed completo del schema en espanol (identificadores ASCII, datos con
 acentos). Sin aleatoriedad y sin datetime.now(): todas las fechas derivan de la
@@ -8,7 +8,7 @@ constante literal ANCHOR_DATE, por lo que dos ejecuciones producen bytes
 identicos.
 
 Uso:
-    python3 scripts/gen-seed.py            escribe database/scripts/03-seed-data.sql
+    python3 scripts/gen-seed.py            escribe database/sqlserver-legacy/03-seed-data.sql
     python3 scripts/gen-seed.py --check    regenera a un archivo temporal y compara
                                            byte a byte con el archivo committeado.
                                            Imprime OK/FAIL y sale con 0/1.
@@ -20,7 +20,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-OUTPUT_PATH = REPO_ROOT / "database" / "scripts" / "03-seed-data.sql"
+OUTPUT_PATH = REPO_ROOT / "database" / "sqlserver-legacy" / "03-seed-data.sql"
 
 # Fecha ancla literal: todas las fechas del seed derivan de esta constante.
 ANCHOR_DATE = date(2026, 7, 1)
