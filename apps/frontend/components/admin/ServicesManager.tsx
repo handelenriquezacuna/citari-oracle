@@ -16,6 +16,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger
 } from "@/components/ui/dropdown-menu";
+import { Pagination } from "@/components/ui/pagination";
 import { ErrorBanner, ManagerHeader } from "@/components/admin/manager-ui";
 import { apiDelete, apiPatch, apiPost, isMockMode } from "@/lib/api";
 import { endpoints } from "@/lib/endpoints";
@@ -24,7 +25,7 @@ import { mockServices } from "@/lib/mock-data";
 import type { Service } from "@/types/service";
 
 type Category = { categoryId: number; name: string };
-type ServiceRow = Service & { categoryId?: number; categoryName?: string };
+type ServiceRow = Service & { categoryId?: number; categoryName?: string | null };
 
 const mockCategories: Category[] = [
   { categoryId: 1, name: "Odontologia general" },
@@ -42,11 +43,11 @@ const emptyForm = { name: "", description: "", durationMinutes: 30, price: 0, sh
 type ServiceForm = typeof emptyForm;
 
 export function ServicesManager() {
-  const { items: services, setItems: setServices, loading, error, setError, reload } = useResource<ServiceRow>(
+  const { items: services, setItems: setServices, loading, error, setError, reload, page, setPage, total, totalPages } = useResource<ServiceRow>(
     endpoints.services.list,
     initialServices
   );
-  const { items: categories } = useResource<Category>(endpoints.serviceCategories.list, mockCategories);
+  const { items: categories } = useResource<Category>(endpoints.serviceCategories.list, mockCategories, { pageSize: 100 });
   const [form, setForm] = useState<ServiceForm>(emptyForm);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -88,11 +89,11 @@ export function ServicesManager() {
         showPrice: form.showPrice
       };
       if (editingId) {
-        const updated = await apiPatch<Service>(endpoints.services.byId(editingId), body);
-        setServices((current) => current.map((s) => (s.serviceId === editingId ? { ...updated, categoryId: form.categoryId, categoryName: categoryName(form.categoryId) } : s)));
+        const updated = await apiPatch<ServiceRow>(endpoints.services.byId(editingId), body);
+        setServices((current) => current.map((s) => (s.serviceId === editingId ? { ...updated, categoryId: updated.categoryId ?? form.categoryId, categoryName: updated.categoryName ?? categoryName(form.categoryId) } : s)));
       } else {
-        const created = await apiPost<Service>(endpoints.services.list, body);
-        setServices((current) => [...current, { ...created, categoryId: form.categoryId, categoryName: categoryName(form.categoryId) }]);
+        const created = await apiPost<ServiceRow>(endpoints.services.list, body);
+        setServices((current) => [...current, { ...created, categoryId: created.categoryId ?? form.categoryId, categoryName: created.categoryName ?? categoryName(form.categoryId) }]);
       }
       closeModal();
     } catch (err) {
@@ -189,7 +190,7 @@ export function ServicesManager() {
                       <span className="block font-medium">{service.name}</span>
                       <span className="text-xs text-muted-foreground">{service.description}</span>
                     </TableCell>
-                    <TableCell className="text-muted-foreground">{service.categoryName ?? categoryName(service.categoryId)}</TableCell>
+                    <TableCell className="text-muted-foreground">{service.categoryName || categoryName(service.categoryId)}</TableCell>
                     <TableCell className="text-muted-foreground">{service.durationMinutes} min</TableCell>
                     <TableCell className="text-muted-foreground">{service.showPrice && service.price ? `CRC ${service.price}` : "No visible"}</TableCell>
                     <TableCell className="pr-6 text-right">
@@ -208,6 +209,7 @@ export function ServicesManager() {
               )}
             </TableBody>
           </Table>
+          {!loading && total > 0 ? <Pagination page={page} totalPages={totalPages} total={total} onPageChange={setPage} /> : null}
         </CardContent>
       </Card>
 

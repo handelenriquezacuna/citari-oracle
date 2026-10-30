@@ -2,14 +2,16 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Clock3 } from "lucide-react";
 import { BookingShell } from "@/components/layout/BookingShell";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
-import { ApiError, apiPost, isMockMode } from "@/lib/api";
+import { ApiError, apiGet, apiPost, isMockMode } from "@/lib/api";
 import { endpoints } from "@/lib/endpoints";
 import { mockAvailability } from "@/lib/mock-data";
+import type { AvailabilityBlock } from "@/types/availability";
+import type { Booking } from "@/types/booking";
 
 function parseIsoDate(iso: string): Date {
   const [y, m, d] = iso.split("-").map(Number);
@@ -30,7 +32,39 @@ function formatDayLabel(iso: string): string {
 export default function TrackReschedulePage() {
   const params = useParams<{ code: string }>();
   const code = params?.code ?? "";
-  const slots = mockAvailability.filter((block) => !block.isReserved);
+  const [slots, setSlots] = useState<AvailabilityBlock[]>(() =>
+    isMockMode() ? mockAvailability.filter((block) => !block.isReserved) : []
+  );
+  const [loadingSlots, setLoadingSlots] = useState(!isMockMode());
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isMockMode() || !code) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const booking = await apiGet<Booking>(endpoints.track.get(code));
+        if (!booking.tenantSlug) throw new Error("missing slug");
+        const query = booking.serviceId ? `?serviceId=${booking.serviceId}` : "";
+        const blocks = await apiGet<AvailabilityBlock[]>(`${endpoints.public.availability(booking.tenantSlug)}${query}`);
+        if (cancelled) return;
+        const usable = blocks.filter(
+          (b) => !b.isReserved && (booking.locationId == null || b.locationId == null || b.locationId === booking.locationId)
+        );
+        setSlots(usable);
+        const first = usable.map((b) => b.blockDate).sort()[0];
+        if (first) setSelectedDate(parseIsoDate(first));
+      } catch (err) {
+        if (!cancelled)
+          setLoadError(err instanceof ApiError ? err.detail || err.title : "No pudimos cargar los horarios, intenta de nuevo.");
+      } finally {
+        if (!cancelled) setLoadingSlots(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [code]);
 
   const byDate = useMemo(() => {
     const map = new Map<string, typeof slots>();
@@ -41,8 +75,7 @@ export default function TrackReschedulePage() {
     }
     for (const list of map.values()) list.sort((a, b) => a.startTime.localeCompare(b.startTime));
     return map;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [slots]);
   const availableDates = useMemo(() => [...byDate.keys()].sort().map(parseIsoDate), [byDate]);
 
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(availableDates[0]);
@@ -103,6 +136,15 @@ export default function TrackReschedulePage() {
             <h1 className="mt-4 font-serif text-3xl font-medium tracking-tight">Elige un nuevo horario</h1>
             <p className="mt-2 text-muted-foreground">Solo se muestran horarios disponibles.</p>
 
+            {loadingSlots ? (
+              <p className="mt-6 text-sm text-muted-foreground">Cargando horarios...</p>
+            ) : loadError ? (
+              <p className="mt-6 text-sm text-destructive" role="alert">{loadError}</p>
+            ) : slots.length === 0 ? (
+              <p className="mt-6 rounded-xl border border-border bg-background p-4 text-sm text-muted-foreground">
+                No hay horarios disponibles para reagendar por ahora. Intenta mas tarde.
+              </p>
+            ) : (
             <div className="mt-6 flex flex-col gap-6 rounded-xl border border-border bg-background p-4 sm:flex-row sm:p-5">
               <Calendar
                 mode="single"
@@ -142,6 +184,7 @@ export default function TrackReschedulePage() {
                 )}
               </div>
             </div>
+            )}
 
             {error ? <p className="mt-4 text-sm text-destructive">{error}</p> : null}
 

@@ -14,6 +14,29 @@ type BusinessType = { businessTypeId: number; name: string };
 const inputClass =
   "flex h-11 w-full rounded-xl border border-border bg-card px-3.5 text-sm text-foreground shadow-soft focus-visible:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40";
 
+const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function slugify(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60);
+}
+
+function validate(f: { slug: string; businessEmail: string; ownerEmail: string; password: string; confirmPassword: string }): string | null {
+  if (f.slug.length < 3 || f.slug.length > 60 || !SLUG_RE.test(f.slug))
+    return "El slug debe tener de 3 a 60 caracteres: minusculas, numeros y guiones (ej. barberia-elite).";
+  if (!EMAIL_RE.test(f.businessEmail)) return "El correo del negocio no es valido.";
+  if (!EMAIL_RE.test(f.ownerEmail)) return "El correo del responsable no es valido.";
+  if (f.password.length < 8) return "La contrasena debe tener al menos 8 caracteres.";
+  if (f.password !== f.confirmPassword) return "Las contrasenas no coinciden.";
+  return null;
+}
+
 export default function RegisterPage() {
   const [types, setTypes] = useState<BusinessType[]>([]);
   const [form, setForm] = useState({
@@ -25,8 +48,11 @@ export default function RegisterPage() {
     ownerLastName: "",
     ownerEmail: "",
     password: "",
+    confirmPassword: "",
     phone: ""
   });
+  const [slugTouched, setSlugTouched] = useState(false);
+  const [typesError, setTypesError] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
@@ -35,16 +61,28 @@ export default function RegisterPage() {
     if (isMockMode()) return;
     apiGet<BusinessType[]>(endpoints.businessTypes)
       .then((list) => setTypes(list))
-      .catch(() => setTypes([]));
+      .catch(() => {
+        setTypes([]);
+        setTypesError(true);
+      });
   }, []);
 
   function update(key: keyof typeof form, value: string) {
-    setForm((prev) => ({ ...prev, [key]: value }));
+    setForm((prev) => {
+      const next = { ...prev, [key]: value };
+      if (key === "businessName" && !slugTouched) next.slug = slugify(value);
+      return next;
+    });
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    const invalid = validate(form);
+    if (invalid) {
+      setError(invalid);
+      return;
+    }
     if (isMockMode()) {
       setDone(true);
       return;
@@ -132,7 +170,7 @@ export default function RegisterPage() {
           </div>
           <div className="space-y-2">
             <Label htmlFor="slug">Slug publico</Label>
-            <Input id="slug" value={form.slug} onChange={(e) => update("slug", e.target.value)} placeholder="barberia-elite" required />
+            <Input id="slug" value={form.slug} onChange={(e) => { setSlugTouched(true); update("slug", e.target.value.toLowerCase()); }} placeholder="barberia-elite" required />
           </div>
         </div>
 
@@ -168,8 +206,16 @@ export default function RegisterPage() {
           </div>
         </div>
 
+        <div className="space-y-2">
+          <Label htmlFor="confirmPassword">Confirmar contrasena</Label>
+          <Input id="confirmPassword" type="password" value={form.confirmPassword} onChange={(e) => update("confirmPassword", e.target.value)} required autoComplete="new-password" />
+        </div>
+
+        {typesError ? (
+          <p className="text-sm text-destructive">No se pudieron cargar los tipos de negocio. Recarga la pagina para intentarlo de nuevo.</p>
+        ) : null}
         {error ? <p className="text-sm text-destructive">{error}</p> : null}
-        <Button type="submit" className="w-full" disabled={loading}>
+        <Button type="submit" className="w-full" disabled={loading || typesError}>
           {loading ? "Enviando..." : "Enviar solicitud"}
         </Button>
       </form>

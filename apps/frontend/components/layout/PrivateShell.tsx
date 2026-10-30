@@ -94,7 +94,9 @@ export function PrivateShell({ children }: { children: React.ReactNode }) {
   const [tenant, setTenant] = useState<CurrentTenant | null>(null);
 
   useEffect(() => {
-    if (!loading && !user) router.replace("/login");
+    if (loading) return;
+    if (!user) router.replace("/login");
+    else if (!isMockMode() && user.role === "superadmin") router.replace("/admin/tenants");
   }, [loading, user, router]);
 
   useEffect(() => {
@@ -103,7 +105,7 @@ export function PrivateShell({ children }: { children: React.ReactNode }) {
       setTenant(MOCK_TENANT);
       return;
     }
-    if (!user) return;
+    if (!user || user.role !== "owner") return;
     apiGet<CurrentTenant>(endpoints.tenant.current)
       .then((current) => active && setTenant(current))
       .catch(() => active && setTenant(null));
@@ -112,7 +114,7 @@ export function PrivateShell({ children }: { children: React.ReactNode }) {
     };
   }, [user]);
 
-  if (loading || !user) {
+  if (loading || !user || (!isMockMode() && user.role !== "owner")) {
     return (
       <div data-ct className="flex min-h-svh items-center justify-center bg-background font-sans text-muted-foreground">
         Cargando tu panel...

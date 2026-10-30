@@ -27,16 +27,22 @@ export default function BusinessSettingsPage() {
   const [saved, setSaved] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (isMockMode()) {
       setForm({ ...mockTenant });
       return;
     }
+    setLoadFailed(false);
     apiGet<Tenant>(endpoints.tenant.current)
       .then((tenant) => setForm(tenant))
-      .catch(() => setForm({ ...mockTenant }));
-  }, []);
+      .catch((err) => {
+        setLoadFailed(true);
+        setError(err instanceof ApiError ? err.detail || err.title : "No se pudo cargar los datos del negocio.");
+      });
+  }, [attempt]);
 
   function update(key: keyof Tenant, value: string) {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -123,7 +129,12 @@ export default function BusinessSettingsPage() {
           {saved ? <p className="text-sm text-primary">Cambios guardados.</p> : null}
 
           <div className="flex justify-end gap-3 pt-2">
-            <Button type="submit" disabled={loading}>
+            {loadFailed ? (
+              <Button type="button" variant="outline" onClick={() => { setError(null); setAttempt((n) => n + 1); }}>
+                Reintentar
+              </Button>
+            ) : null}
+            <Button type="submit" disabled={loading || loadFailed}>
               {loading ? "Guardando..." : "Guardar cambios"}
             </Button>
           </div>

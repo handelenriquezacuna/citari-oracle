@@ -17,6 +17,7 @@ export default function TrackCancelPage() {
 
   async function cancel() {
     setError(null);
+    if (!window.confirm("Seguro que quieres cancelar esta cita? Esta accion no se puede deshacer.")) return;
     if (isMockMode()) {
       setDone(true);
       return;

@@ -16,6 +16,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from "@/components/ui/dropdown-menu";
+import { Pagination } from "@/components/ui/pagination";
 import { ErrorBanner } from "@/components/admin/manager-ui";
 import { apiPost, isMockMode } from "@/lib/api";
 import { endpoints } from "@/lib/endpoints";
@@ -52,8 +53,8 @@ function statusBadge(status?: string) {
 }
 
 export function TenantsManager() {
-  const { items: tenants, setItems, loading, error, setError, reload } = useResource<Tenant>(
-    `${endpoints.admin.tenants}?pageSize=100`,
+  const { items: tenants, setItems, loading, error, setError, reload, page, setPage, total, totalPages } = useResource<Tenant>(
+    endpoints.admin.tenants,
     mockTenants
   );
   const [search, setSearch] = useState("");
@@ -224,6 +225,7 @@ export function TenantsManager() {
               )}
             </TableBody>
           </Table>
+          {!loading && total > 0 ? <Pagination page={page} totalPages={totalPages} total={total} onPageChange={setPage} /> : null}
         </CardContent>
       </Card>
     </div>

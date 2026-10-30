@@ -2,35 +2,64 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { BookingShell } from "@/components/layout/BookingShell";
 import { buttonVariants } from "@/components/ui/button";
-import { apiGet, isMockMode } from "@/lib/api";
+import { LoadError } from "@/components/booking/LoadError";
+import { isMockMode } from "@/lib/api";
+import { bookingStatusLabels } from "@/lib/labels";
+import { loadPublic } from "@/lib/public/load";
 import { endpoints } from "@/lib/endpoints";
 import { mockBookings } from "@/lib/mock-data";
 import type { Booking } from "@/types/booking";
 
-async function loadBooking(code: string): Promise<Booking | null> {
+async function loadBooking(code: string) {
   if (isMockMode()) {
-    return mockBookings.find((item) => item.trackingCode === code) || mockBookings[0];
+    return {
+      status: "ok" as const,
+      data: mockBookings.find((item) => item.trackingCode === code) || mockBookings[0]
+    };
   }
-  try {
-    return await apiGet<Booking>(endpoints.track.get(code));
-  } catch {
-    return null;
-  }
+  return loadPublic<Booking>(endpoints.track.get(code));
 }
+
+function formatDate(iso: string): string {
+  const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+  if (!y || !m || !d) return iso;
+  return new Date(y, m - 1, d).toLocaleDateString("es-CR", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric"
+  });
+}
+
+const hhmm = (t: string) => t.slice(0, 5);
 
 export default async function TrackPage({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
-  const booking = await loadBooking(code);
-  if (!booking) {
-    notFound();
+  const result = await loadBooking(code);
+  if (result.status === "missing") notFound();
+  if (result.status === "error") {
+    return (
+      <BookingShell>
+        <LoadError href={`/track/${code}`} />
+      </BookingShell>
+    );
   }
+  const booking = result.data;
+  const open = booking.status !== "cancelled" && booking.status !== "completed";
+  const notes = booking.customerNotes || booking.notes;
 
   const rows: [string, string][] = [
     ["Codigo", booking.trackingCode],
     ["Cliente", booking.customerName],
     ["Servicio", booking.serviceName],
-    ["Fecha", `${booking.bookingDate} - ${booking.startTime}`],
-    ["Estado", booking.status]
+    ["Fecha", formatDate(booking.bookingDate)],
+    [
+      "Hora",
+      booking.endTime ? `${hhmm(booking.startTime)} - ${hhmm(booking.endTime)}` : hhmm(booking.startTime)
+    ],
+    ...(booking.locationName ? ([["Sede", booking.locationName]] as [string, string][]) : []),
+    ["Estado", bookingStatusLabels[booking.status] ?? booking.status],
+    ...(notes ? ([["Notas", notes]] as [string, string][]) : [])
   ];
 
   return (
@@ -51,6 +80,7 @@ export default async function TrackPage({ params }: { params: Promise<{ code: st
           ))}
         </dl>
 
+        {open ? (
         <div className="mt-6 flex flex-wrap gap-3">
           <Link href={`/track/${booking.trackingCode}/reschedule`} className={buttonVariants()}>
             Reagendar
@@ -62,6 +92,9 @@ export default async function TrackPage({ params }: { params: Promise<{ code: st
             Cancelar
           </Link>
         </div>
+        ) : (
+          <p className="mt-6 text-sm text-muted-foreground">Esta reserva ya no admite cambios.</p>
+        )}
       </div>
     </BookingShell>
   );

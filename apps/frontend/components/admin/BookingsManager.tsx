@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { apiPost, isMockMode } from "@/lib/api";
 import { endpoints } from "@/lib/endpoints";
+import { Pagination } from "@/components/ui/pagination";
 import { errMessage, useResource } from "@/lib/resource";
 import { mockAvailability, mockBookings } from "@/lib/mock-data";
 import type { AvailabilityBlock } from "@/types/availability";
@@ -41,11 +42,15 @@ const statusVariant: Record<Booking["status"], "brand" | "success" | "muted" | "
 };
 
 export function BookingsManager() {
-  const { items: bookings, setItems: setBookings, loading, error, setError, reload } = useResource<Booking>(
+  const { items: bookings, setItems: setBookings, loading, error, setError, reload, page, setPage, total, totalPages } = useResource<Booking>(
     endpoints.bookings.list,
     mockBookings
   );
-  const { items: availability } = useResource<AvailabilityBlock>(endpoints.availabilityBlocks.list, mockAvailability);
+  const { items: availability } = useResource<AvailabilityBlock>(
+    endpoints.availabilityBlocks.list,
+    mockAvailability,
+    { pageSize: 100 }
+  );
   const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
   const [selectedSlot, setSelectedSlot] = useState("");
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -184,6 +189,7 @@ export function BookingsManager() {
               )}
             </TableBody>
           </Table>
+          {!loading && total > 0 ? <Pagination page={page} totalPages={totalPages} total={total} onPageChange={setPage} /> : null}
         </CardContent>
       </Card>
 
@@ -201,7 +207,7 @@ export function BookingsManager() {
               <Label htmlFor="new-slot">Nuevo horario disponible</Label>
               <select id="new-slot" className={selectClass} value={selectedSlot} onChange={(e) => setSelectedSlot(e.target.value)}>
                 <option value="">Selecciona un horario</option>
-                {availability.filter((b) => !b.isReserved).map((block) => (
+                {availability.filter((b) => !b.isReserved && (isMockMode() || new Date(`${b.blockDate}T${b.startTime}`).getTime() > Date.now())).map((block) => (
                   <option key={block.availabilityBlockId} value={block.availabilityBlockId}>
                     {block.blockDate} · {block.startTime} a {block.endTime}
                   </option>

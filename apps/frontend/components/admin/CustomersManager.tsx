@@ -10,6 +10,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Pagination } from "@/components/ui/pagination";
 import { ErrorBanner, ManagerHeader } from "@/components/admin/manager-ui";
 import { apiPost, isMockMode } from "@/lib/api";
 import { endpoints } from "@/lib/endpoints";
@@ -29,7 +30,7 @@ function initials(c: Customer) {
 }
 
 export function CustomersManager() {
-  const { items: customers, setItems: setCustomers, loading, error, setError, reload } = useResource<Customer>(
+  const { items: customers, setItems: setCustomers, loading, error, setError, reload, page, setPage, total, totalPages } = useResource<Customer>(
     endpoints.customers.list,
     initialCustomers
   );
@@ -116,6 +117,7 @@ export function CustomersManager() {
               )}
             </TableBody>
           </Table>
+          {!loading && total > 0 ? <Pagination page={page} totalPages={totalPages} total={total} onPageChange={setPage} /> : null}
         </CardContent>
       </Card>
 

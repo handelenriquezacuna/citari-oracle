@@ -18,6 +18,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from "@/components/ui/dropdown-menu";
+import { Pagination } from "@/components/ui/pagination";
 import { ErrorBanner, ManagerHeader } from "@/components/admin/manager-ui";
 import { apiDelete, apiPatch, apiPost, isMockMode } from "@/lib/api";
 import { endpoints } from "@/lib/endpoints";
@@ -32,7 +33,7 @@ const initialCategories: Category[] = [
 ];
 
 export function CategoriesManager() {
-  const { items: categories, setItems: setCategories, loading, error, setError, reload } = useResource<Category>(
+  const { items: categories, setItems: setCategories, loading, error, setError, reload, page, setPage, total, totalPages } = useResource<Category>(
     endpoints.serviceCategories.list,
     initialCategories
   );
@@ -184,6 +185,7 @@ export function CategoriesManager() {
               )}
             </TableBody>
           </Table>
+          {!loading && total > 0 ? <Pagination page={page} totalPages={totalPages} total={total} onPageChange={setPage} /> : null}
         </CardContent>
       </Card>
 

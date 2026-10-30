@@ -2,28 +2,30 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { BookingShell } from "@/components/layout/BookingShell";
 import { buttonVariants } from "@/components/ui/button";
-import { apiGet, isMockMode } from "@/lib/api";
+import { LoadError } from "@/components/booking/LoadError";
+import { isMockMode } from "@/lib/api";
+import { loadPublic } from "@/lib/public/load";
 import { endpoints } from "@/lib/endpoints";
 import { mockTenant } from "@/lib/mock-data";
 import type { Tenant } from "@/types/tenant";
 
-async function loadTenant(slug: string): Promise<Tenant | null> {
-  if (isMockMode()) {
-    return mockTenant;
-  }
-  try {
-    return await apiGet<Tenant>(endpoints.public.tenant(slug));
-  } catch {
-    return null;
-  }
+async function loadTenant(slug: string) {
+  if (isMockMode()) return { status: "ok" as const, data: mockTenant as Tenant };
+  return loadPublic<Tenant>(endpoints.public.tenant(slug));
 }
 
 export default async function PublicTenantPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const tenant = await loadTenant(slug);
-  if (!tenant) {
-    notFound();
+  const result = await loadTenant(slug);
+  if (result.status === "missing") notFound();
+  if (result.status === "error") {
+    return (
+      <BookingShell currentStep={0}>
+        <LoadError href={`/book/${slug}`} />
+      </BookingShell>
+    );
   }
+  const tenant = result.data;
 
   return (
     <BookingShell currentStep={0}>
