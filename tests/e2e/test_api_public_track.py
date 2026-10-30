@@ -83,6 +83,8 @@ def test_public_services_shape(client: httpx.Client, seed_identities: dict) -> N
             "durationMinutes",
             "price",
             "showPrice",
+            "categoryId",
+            "categoryName",
         }
 
 
