@@ -13,10 +13,6 @@ Avance 1 en curso.
 ## Integrantes
 
 - Handel Simón Enriquez Acuña
-- Isaac Chaves Zumbado
-- Jeferson Andrew Fuentes García
-- Luna Delgado Durango
-- Melannie Yeonsuk Campos Arias
 
 ## Esquemas previstos
 
