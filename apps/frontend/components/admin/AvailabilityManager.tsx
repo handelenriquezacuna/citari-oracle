@@ -110,12 +110,16 @@ export function AvailabilityManager() {
       setBlocks([]);
       return;
     }
+    // Ignora respuestas de una sede anterior: al montar, locationId es el placeholder (1) y luego
+    // pasa a la sede real; sin esto la respuesta lenta de la sede vieja pisaba los turnos nuevos.
+    let active = true;
     setLoadingHours(true);
     Promise.all([
       apiGet<HoursApiRow[]>(`${endpoints.businessHours}?locationId=${locationId}`),
       apiListAll<AvailabilityBlock>(`${endpoints.availabilityBlocks.list}?locationId=${locationId}`)
     ])
       .then(([hours, allBlocks]) => {
+        if (!active) return;
         const byDow = new Map(hours.map((h) => [h.dayOfWeek, h]));
         setSchedule(
           WEEK.map(({ label, dow }) => {
@@ -131,8 +135,11 @@ export function AvailabilityManager() {
         );
         setBlocks(allBlocks.filter((b) => b.locationId == null || b.locationId === locationId));
       })
-      .catch((err) => setError(errMessage(err, "No se pudo cargar la configuracion.")))
-      .finally(() => setLoadingHours(false));
+      .catch((err) => active && setError(errMessage(err, "No se pudo cargar la configuracion.")))
+      .finally(() => active && setLoadingHours(false));
+    return () => {
+      active = false;
+    };
   }, [locationId]);
 
   function updateDay(dow: number, patch: Partial<DayRow>) {
@@ -146,6 +153,12 @@ export function AvailabilityManager() {
 
     if (isMockMode()) {
       setNotice("Modo demo: conecta la API para guardar y generar turnos reales.");
+      return;
+    }
+
+    const bad = schedule.find((d) => !d.isClosed && (!d.openTime || !d.closeTime || toMinutes(d.openTime) >= toMinutes(d.closeTime)));
+    if (bad) {
+      setError(`${bad.label}: la hora de apertura debe ser anterior a la de cierre.`);
       return;
     }
 
@@ -279,7 +292,7 @@ export function AvailabilityManager() {
         <CardContent className="space-y-5 p-5">
           <div className="max-w-xs space-y-2">
             <Label htmlFor="loc">Sede</Label>
-            <select id="loc" className={selectClass} value={locationId} onChange={(e) => { setBlocks([]); setLocationId(Number(e.target.value)); }}>
+            <select id="loc" className={selectClass} value={locationId} onChange={(e) => { const next = Number(e.target.value); if (next === locationId) return; setBlocks([]); setLocationId(next); }}>
               {locations.map((l) => (
                 <option key={l.locationId} value={l.locationId}>{l.name}</option>
               ))}

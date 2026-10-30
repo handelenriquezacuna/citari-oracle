@@ -85,7 +85,7 @@ export function ServicesManager() {
         name: form.name,
         description: form.description || null,
         durationMinutes: form.durationMinutes,
-        price: form.showPrice ? form.price : null,
+        price: form.price,
         showPrice: form.showPrice
       };
       if (editingId) {

@@ -49,6 +49,7 @@ class BookingCustomerContact(CamelModel):
 
     first_name: str
     last_name: str
+    last_name_2: str | None = None
     email: EmailStr
     phone: Annotated[str, Field(pattern=PHONE_PATTERN)]
 

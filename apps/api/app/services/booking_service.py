@@ -20,6 +20,14 @@ def _split_last_name(last_name: str) -> tuple[str, str | None]:
     return last_name, None
 
 
+def _resolve_last_names(last_name: str, last_name_2: str | None) -> tuple[str, str | None]:
+    """Explicit `last_name_2` wins (keeps `last_name` whole); otherwise the
+    legacy split on the first space."""
+    if last_name_2 is not None:
+        return last_name.strip(), (last_name_2.strip() or None)
+    return _split_last_name(last_name)
+
+
 class BookingService:
     """Covers /bookings (WP7, owner-authenticated), the public booking
     creation flow, and /track (both WP6)."""
@@ -41,11 +49,12 @@ class BookingService:
         email: str | None = None,
         phone: str | None = None,
         customer_notes: str | None = None,
+        last_name_2: str | None = None,
     ) -> dict[str, Any]:
         self._ensure_block_not_past(tenant_id, availability_block_id)
-        last_name_1, last_name_2 = (None, None)
+        last_name_1 = None
         if last_name is not None:
-            last_name_1, last_name_2 = _split_last_name(last_name)
+            last_name_1, last_name_2 = _resolve_last_names(last_name, last_name_2)
         booking_id = self._repo.create(
             tenant_id=tenant_id,
             service_id=service_id,
@@ -123,9 +132,10 @@ class BookingService:
         email: str,
         phone: str,
         customer_notes: str | None,
+        last_name_2: str | None = None,
     ) -> dict[str, Any]:
         self._ensure_block_not_past(tenant_id, availability_block_id)
-        last_name_1, last_name_2 = _split_last_name(last_name)
+        last_name_1, last_name_2 = _resolve_last_names(last_name, last_name_2)
         booking_id = self._repo.create_public_booking(
             tenant_id=tenant_id,
             service_id=service_id,

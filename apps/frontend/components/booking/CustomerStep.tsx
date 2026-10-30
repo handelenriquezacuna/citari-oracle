@@ -21,7 +21,7 @@ export function CustomerStep({ slug }: { slug: string }) {
   const serviceId = searchParams.get("service") || "";
   const blockId = searchParams.get("block") || "";
   const locationId = searchParams.get("location") || "";
-  const [form, setForm] = useState({ firstName: "", lastName: "", email: "", phone: "", notes: "" });
+  const [form, setForm] = useState({ firstName: "", lastName: "", lastName2: "", email: "", phone: "", notes: "" });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -69,6 +69,7 @@ export function CustomerStep({ slug }: { slug: string }) {
         customer: {
           firstName: form.firstName,
           lastName: form.lastName,
+          lastName2: form.lastName2.trim() || null,
           email: form.email,
           phone: form.phone
         },
@@ -108,6 +109,10 @@ export function CustomerStep({ slug }: { slug: string }) {
             <Input id="lastName" value={form.lastName} onChange={(e) => update("lastName", e.target.value)} placeholder="Campos" aria-invalid={!!fieldErrors.lastName} />
             {fieldErrors.lastName ? <p className="text-xs text-destructive">{fieldErrors.lastName}</p> : null}
           </div>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="lastName2">Segundo apellido (opcional)</Label>
+          <Input id="lastName2" value={form.lastName2} onChange={(e) => update("lastName2", e.target.value)} placeholder="Mora" />
         </div>
         <div className="space-y-2">
           <Label htmlFor="email">Correo electronico</Label>

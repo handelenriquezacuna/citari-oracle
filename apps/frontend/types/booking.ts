@@ -13,4 +13,5 @@ export type Booking = {
   tenantSlug?: string;
   customerNotes?: string | null;
   notes?: string | null;
+  internalNote?: string | null;
 };

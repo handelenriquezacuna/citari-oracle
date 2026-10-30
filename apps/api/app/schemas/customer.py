@@ -16,6 +16,7 @@ class CustomerResponse(CamelModel):
     customer_id: int
     first_name: str
     last_name: str
+    last_name_2: str | None = None
     email: str
     phone: str
     notes: str | None = None
@@ -24,6 +25,7 @@ class CustomerResponse(CamelModel):
 class CustomerCreateRequest(CamelModel):
     first_name: str
     last_name: str
+    last_name_2: str | None = None
     email: EmailStr
     phone: Phone
     notes: str | None = None
@@ -32,6 +34,7 @@ class CustomerCreateRequest(CamelModel):
 class CustomerUpdateRequest(CamelModel):
     first_name: str | None = None
     last_name: str | None = None
+    last_name_2: str | None = None
     email: EmailStr | None = None
     phone: Phone | None = None
     notes: str | None = None

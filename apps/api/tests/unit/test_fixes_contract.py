@@ -159,3 +159,30 @@ def test_mappers_new_fields() -> None:
         )["email"]
         == "a@b.com"
     )
+
+
+def test_resolve_last_names_explicit_second_surname_wins():
+    from app.services.booking_service import _resolve_last_names as b
+    from app.services.customer_service import _resolve_last_names as c
+
+    for fn in (b, c):
+        assert fn("De la O", "Mora") == ("De la O", "Mora")
+        assert fn("De la O", "") == ("De la O", None)
+        assert fn("Perez Mora", None) == ("Perez", "Mora")
+        assert fn("Perez", None) == ("Perez", None)
+
+
+def test_map_customer_exposes_last_name_2():
+    from app.mappers.customer_mapper import map_customer
+
+    row = {
+        "cliente_id": 1,
+        "nombre": "A",
+        "apellido_1": "B",
+        "apellido_2": "C",
+        "correo": "a@b.com",
+        "telefono": "8888-8888",
+        "notas": "n",
+    }
+    out = map_customer(row)
+    assert out["last_name"] == "B C" and out["last_name_2"] == "C" and out["notes"] == "n"

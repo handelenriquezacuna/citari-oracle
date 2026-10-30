@@ -157,6 +157,8 @@ class CustomerRepository:
         if last_name_1 is not None:
             columns["apellido_1"] = last_name_1
             columns["apellido_2"] = last_name_2
+        elif last_name_2 is not None:
+            columns["apellido_2"] = last_name_2
         if notes is not None:
             columns["notas"] = notes
 
