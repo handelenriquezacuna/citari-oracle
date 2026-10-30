@@ -116,7 +116,7 @@ class TenantRepository:
         aliasing needed - dominios' real column names already are
         dominio_id/slug/nombre/descripcion/mensaje_publico)."""
         sql = (
-            "SELECT d.dominio_id, d.slug, d.nombre, d.descripcion, d.mensaje_publico, "
+            "SELECT d.dominio_id, d.slug, d.nombre, d.descripcion, d.mensaje_publico, d.logo_url, "
             "dco.correo AS correo, dte.telefono AS telefono "
             "FROM dominios d "
             "OUTER APPLY ("

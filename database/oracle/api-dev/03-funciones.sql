@@ -3,20 +3,21 @@
 -- Re-ejecutable (CREATE OR REPLACE). Las funciones BIT devuelven NUMBER (1/0).
 
 -- 1. fn_generar_codigo_rastreo
--- 'CITARI-' + 6 caracteres del alfabeto sin ambiguos (0/O, 1/I), derivados de
--- los primeros 6 bytes de la semilla (byte mod 32). Semilla tipica: SYS_GUID().
+-- 'CITARI-' + 6 caracteres del alfabeto sin ambiguos (0/O, 1/I), tomados de
+-- 6 bytes aleatorios criptograficos (DBMS_CRYPTO.RANDOMBYTES, byte mod 32).
+-- p_semilla se conserva por compatibilidad con el trigger, pero NO se usa:
+-- SYS_GUID() es casi secuencial y volvia predecibles los codigos.
+-- REQUIERE: GRANT EXECUTE ON SYS.DBMS_CRYPTO TO <usuario>;  (lo da ADMIN/SYS)
 CREATE OR REPLACE FUNCTION fn_generar_codigo_rastreo (p_semilla IN RAW)
 RETURN VARCHAR2
 IS
-    c_charset  CONSTANT VARCHAR2(32) := '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+    c_charset   CONSTANT VARCHAR2(32) := '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+    v_bytes     RAW(6) := SYS.DBMS_CRYPTO.RANDOMBYTES(6);
     v_resultado VARCHAR2(6) := '';
     v_idx       PLS_INTEGER;
 BEGIN
-    IF p_semilla IS NULL THEN
-        RETURN NULL;
-    END IF;
     FOR i IN 1 .. 6 LOOP
-        v_idx := MOD(TO_NUMBER(RAWTOHEX(UTL_RAW.SUBSTR(p_semilla, i, 1)), 'XX'), 32);
+        v_idx := MOD(TO_NUMBER(RAWTOHEX(UTL_RAW.SUBSTR(v_bytes, i, 1)), 'XX'), 32);
         v_resultado := v_resultado || SUBSTR(c_charset, v_idx + 1, 1);
     END LOOP;
     RETURN 'CITARI-' || v_resultado;

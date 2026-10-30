@@ -65,6 +65,24 @@ def get_current_owner(
     return payload
 
 
+def get_current_active_owner(
+    owner: Annotated[TokenPayload, Depends(get_current_owner)],
+    db: DbConnection,
+) -> TokenPayload:
+    """Owner guard for panel endpoints: re-checks (fn_dominio_activo) on every
+    request that the owner's tenant is still active, so a token issued before
+    a suspension stops working. Not used by /auth/me nor logout."""
+    from app.repositories.tenant_repository import TenantRepository
+
+    status = TenantRepository(db).get_status(owner.tenant_id)
+    if status is None or not status.get("esta_activo"):
+        raise HTTPException(
+            status_code=403,
+            detail="Tu negocio está suspendido. Contacta al administrador.",
+        )
+    return owner
+
+
 def get_current_superadmin(
     *,
     authorization: Annotated[str | None, Header()] = None,
@@ -86,6 +104,6 @@ def get_current_user(
     return _decode_bearer_token(authorization, settings)
 
 
-CurrentOwner = Annotated[TokenPayload, Depends(get_current_owner)]
+CurrentOwner = Annotated[TokenPayload, Depends(get_current_active_owner)]
 CurrentSuperadmin = Annotated[TokenPayload, Depends(get_current_superadmin)]
 CurrentUser = Annotated[TokenPayload, Depends(get_current_user)]

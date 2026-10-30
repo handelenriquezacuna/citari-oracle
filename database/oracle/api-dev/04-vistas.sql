@@ -84,6 +84,8 @@ SELECT
     NVL(rb.reservaciones_pendientes, 0)  AS reservaciones_pendientes,
     NVL(rb.reservaciones_confirmadas, 0) AS reservaciones_confirmadas,
     NVL(rb.reservaciones_canceladas, 0)  AS reservaciones_canceladas,
+    NVL(rb.reservaciones_reagendadas, 0) AS reservaciones_reagendadas,
+    NVL(rb.reservaciones_completadas, 0) AS reservaciones_completadas,
     NVL(cl.total_clientes, 0)            AS total_clientes,
     NVL(sv.total_servicios_activos, 0)   AS total_servicios_activos,
     NVL(lo.total_localidades_activas, 0) AS total_localidades_activas
@@ -94,7 +96,9 @@ LEFT JOIN (
         COUNT(*)                                                   AS total_reservaciones,
         SUM(CASE WHEN er.nombre = 'pendiente'  THEN 1 ELSE 0 END)  AS reservaciones_pendientes,
         SUM(CASE WHEN er.nombre = 'confirmada' THEN 1 ELSE 0 END)  AS reservaciones_confirmadas,
-        SUM(CASE WHEN er.nombre = 'cancelada'  THEN 1 ELSE 0 END)  AS reservaciones_canceladas
+        SUM(CASE WHEN er.nombre = 'cancelada'  THEN 1 ELSE 0 END)  AS reservaciones_canceladas,
+        SUM(CASE WHEN er.nombre = 'reagendada' THEN 1 ELSE 0 END)  AS reservaciones_reagendadas,
+        SUM(CASE WHEN er.nombre = 'completada' THEN 1 ELSE 0 END)  AS reservaciones_completadas
     FROM reservaciones r
     JOIN estados_reservaciones er ON er.estado_reservacion_id = r.estado_reservacion_id
     GROUP BY r.dominio_id

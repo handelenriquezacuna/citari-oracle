@@ -63,6 +63,7 @@ def create_booking(
         customer_id=payload.customer_id,
         first_name=customer.first_name if customer else None,
         last_name=customer.last_name if customer else None,
+        last_name_2=customer.last_name_2 if customer else None,
         email=customer.email if customer else None,
         phone=customer.phone if customer else None,
         customer_notes=payload.customer_notes,
