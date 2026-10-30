@@ -4,11 +4,9 @@ handlers (RFC 7807 envelope), and router registration under /api/v1.
 
 from __future__ import annotations
 
-import json
 import logging
 from http import HTTPStatus
 
-import pyodbc
 from fastapi import FastAPI, Request
 from fastapi.exception_handlers import http_exception_handler as _default_http_exception_handler
 from fastapi.exceptions import RequestValidationError
@@ -18,7 +16,12 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.config import get_settings
 from app.db import ConnectionFactory
-from app.errors import DomainError, ProblemDetail, domain_error_from_pyodbc_message
+from app.errors import (
+    DomainError,
+    ProblemDetail,
+    domain_error_from_oracle,
+    domain_error_from_pyodbc_message,
+)
 from app.logging_config import request_id_var, setup_logging
 from app.middleware import RequestContextMiddleware
 
@@ -59,12 +62,29 @@ def create_app() -> FastAPI:
     async def domain_error_handler(request: Request, exc: DomainError) -> JSONResponse:
         return _problem_response(exc.status, exc.title, exc.detail)
 
-    @app.exception_handler(pyodbc.Error)
-    async def pyodbc_error_handler(request: Request, exc: pyodbc.Error) -> JSONResponse:
-        message = str(exc.args[1]) if len(exc.args) > 1 else str(exc)
-        domain_exc = domain_error_from_pyodbc_message(message)
-        logger.error("database error", extra={"sql_error_number": domain_exc.sql_error_number})
-        return _problem_response(domain_exc.status, domain_exc.title, domain_exc.detail)
+    if settings.db_dialect == "oracle":
+        import oracledb
+
+        @app.exception_handler(oracledb.DatabaseError)
+        async def oracle_error_handler(
+            request: Request, exc: oracledb.DatabaseError
+        ) -> JSONResponse:
+            err = exc.args[0] if exc.args else None
+            code = int(getattr(err, "code", 0) or 0)
+            message = str(getattr(err, "message", None) or exc)
+            domain_exc = domain_error_from_oracle(code, message)
+            logger.error("database error", extra={"sql_error_number": domain_exc.sql_error_number})
+            return _problem_response(domain_exc.status, domain_exc.title, domain_exc.detail)
+
+    else:
+        import pyodbc
+
+        @app.exception_handler(pyodbc.Error)
+        async def pyodbc_error_handler(request: Request, exc: pyodbc.Error) -> JSONResponse:
+            message = str(exc.args[1]) if len(exc.args) > 1 else str(exc)
+            domain_exc = domain_error_from_pyodbc_message(message)
+            logger.error("database error", extra={"sql_error_number": domain_exc.sql_error_number})
+            return _problem_response(domain_exc.status, domain_exc.title, domain_exc.detail)
 
     @app.exception_handler(StarletteHTTPException)
     async def http_exception_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
@@ -85,8 +105,22 @@ def create_app() -> FastAPI:
         # used everywhere else (defect D3, test/e2e-backend-validation).
         # `default=str` guards against any non-serializable value a custom
         # validator's `ctx` might carry.
-        detail = json.dumps(exc.errors(), default=str)
-        return _problem_response(422, "Unprocessable Entity", detail)
+        errors = []
+        for err in exc.errors():
+            loc = [str(x) for x in err.get("loc", ()) if x not in ("body", "query", "path")]
+            field = ".".join(loc) or "body"
+            msg = str(err.get("msg", "Valor inválido")).removeprefix("Value error, ")
+            errors.append({"field": field, "message": msg})
+        fields = list(dict.fromkeys(e["field"].split(".")[-1] for e in errors))
+        problem = ProblemDetail(
+            type="about:blank",
+            title="Unprocessable Entity",
+            status=422,
+            detail=f"Revisa los datos: {', '.join(fields)}.",
+            trace_id=request_id_var.get(),
+        ).to_dict()
+        problem["errors"] = errors
+        return JSONResponse(status_code=422, content=problem)
 
     @app.exception_handler(Exception)
     async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:

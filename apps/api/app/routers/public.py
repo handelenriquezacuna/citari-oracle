@@ -57,9 +57,10 @@ def get_public_availability(
     db: DbConnection,
     block_date: Annotated[date | None, Query(alias="date")] = None,
     location_id: Annotated[int | None, Query(alias="locationId")] = None,
+    service_id: Annotated[int | None, Query(alias="serviceId")] = None,
 ) -> list[AvailabilityBlockResponse]:
     rows = AvailabilityService(AvailabilityRepository(db)).list_public(
-        slug, block_date=block_date, location_id=location_id
+        slug, block_date=block_date, location_id=location_id, service_id=service_id
     )
     return [AvailabilityBlockResponse(**map_availability_block(row)) for row in rows]
 

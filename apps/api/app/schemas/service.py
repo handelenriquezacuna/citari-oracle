@@ -12,6 +12,8 @@ class ServiceResponse(CamelModel):
     duration_minutes: int
     price: float | None = None
     show_price: bool
+    category_id: int | None = None
+    category_name: str | None = None
 
 
 class ServiceCreateRequest(CamelModel):

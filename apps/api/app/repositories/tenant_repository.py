@@ -4,9 +4,7 @@ import logging
 import time
 from typing import Any
 
-import pyodbc
-
-from app.db import exec_sp, exec_sp_output, query_view
+from app.db import DbConnection, exec_sp, exec_sp_output, execute, query_view, scalar_fn
 
 logger = logging.getLogger(__name__)
 
@@ -14,7 +12,7 @@ logger = logging.getLogger(__name__)
 class TenantRepository:
     """dominios."""
 
-    def __init__(self, conn: pyodbc.Connection) -> None:
+    def __init__(self, conn: DbConnection) -> None:
         self._conn = conn
 
     def create_tenant(
@@ -74,12 +72,14 @@ class TenantRepository:
             "FROM dominios d "
             "JOIN estados_dominios ed ON ed.dominio_estado_id = d.dominio_estado_id "
             "OUTER APPLY ("
-            "SELECT TOP 1 dc.correo FROM dominios_correos dc "
-            "WHERE dc.dominio_id = d.dominio_id ORDER BY dc.dominio_correo_id"
+            "SELECT dc.correo FROM dominios_correos dc "
+            "WHERE dc.dominio_id = d.dominio_id ORDER BY dc.dominio_correo_id "
+            "OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY"
             ") dco "
             "OUTER APPLY ("
-            "SELECT TOP 1 dt.telefono FROM dominios_telefonos dt "
-            "WHERE dt.dominio_id = d.dominio_id ORDER BY dt.dominio_telefono_id"
+            "SELECT dt.telefono FROM dominios_telefonos dt "
+            "WHERE dt.dominio_id = d.dominio_id ORDER BY dt.dominio_telefono_id "
+            "OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY"
             ") dte "
             "WHERE d.dominio_id = ?"
         )
@@ -93,12 +93,14 @@ class TenantRepository:
             "SELECT d.*, dco.correo AS correo, dte.telefono AS telefono "
             "FROM dominios d "
             "OUTER APPLY ("
-            "SELECT TOP 1 dc.correo FROM dominios_correos dc "
-            "WHERE dc.dominio_id = d.dominio_id ORDER BY dc.dominio_correo_id"
+            "SELECT dc.correo FROM dominios_correos dc "
+            "WHERE dc.dominio_id = d.dominio_id ORDER BY dc.dominio_correo_id "
+            "OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY"
             ") dco "
             "OUTER APPLY ("
-            "SELECT TOP 1 dt.telefono FROM dominios_telefonos dt "
-            "WHERE dt.dominio_id = d.dominio_id ORDER BY dt.dominio_telefono_id"
+            "SELECT dt.telefono FROM dominios_telefonos dt "
+            "WHERE dt.dominio_id = d.dominio_id ORDER BY dt.dominio_telefono_id "
+            "OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY"
             ") dte "
             "WHERE d.slug = ?"
         )
@@ -107,16 +109,27 @@ class TenantRepository:
 
     def get_active_by_slug(self, slug: str) -> dict[str, Any] | None:
         """GET /public/{slug} (WP6): only returns a row when the tenant
-        exists AND is active - `dbo.fn_dominio_activo` checks both
+        exists AND is active - `fn_dominio_activo` checks both
         `dominios.activo = 1` and `estados_dominios.nombre = 'activo'` (see
         docs/sql-signatures.md #3). Missing/inactive -> None -> 404 upstream.
         Column list matches app.mappers.tenant_mapper.map_tenant 1:1 (no
         aliasing needed - dominios' real column names already are
         dominio_id/slug/nombre/descripcion/mensaje_publico)."""
         sql = (
-            "SELECT dominio_id, slug, nombre, descripcion, mensaje_publico "
+            "SELECT d.dominio_id, d.slug, d.nombre, d.descripcion, d.mensaje_publico, "
+            "dco.correo AS correo, dte.telefono AS telefono "
             "FROM dominios d "
-            "WHERE d.slug = ? AND dbo.fn_dominio_activo(d.dominio_id) = 1"
+            "OUTER APPLY ("
+            "SELECT dc.correo FROM dominios_correos dc "
+            "WHERE dc.dominio_id = d.dominio_id ORDER BY dc.dominio_correo_id "
+            "OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY"
+            ") dco "
+            "OUTER APPLY ("
+            "SELECT dt.telefono FROM dominios_telefonos dt "
+            "WHERE dt.dominio_id = d.dominio_id ORDER BY dt.dominio_telefono_id "
+            "OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY"
+            ") dte "
+            f"WHERE d.slug = ? AND {scalar_fn('fn_dominio_activo')}(d.dominio_id) = 1"
         )
         rows = query_view(self._conn, sql, [slug], label="dominios(fn_dominio_activo)")
         return rows[0] if rows else None
@@ -124,14 +137,14 @@ class TenantRepository:
     def get_status(self, tenant_id: int) -> dict[str, Any] | None:
         """WP7a: POST /auth/login's owner-tenant-active check. Joins
         estados_dominios purely to surface a human-readable status name for
-        a clear 403 detail; `esta_activo` reuses `dbo.fn_dominio_activo`
+        a clear 403 detail; `esta_activo` reuses `fn_dominio_activo`
         (docs/sql-signatures.md #3) as the single source of truth for the
         actual pass/fail so the rule never drifts from the SQL definition.
         Returns None only if the tenant_id itself doesn't exist (shouldn't
         normally happen - it always comes from a JWT's tenantId claim)."""
         sql = (
             "SELECT d.dominio_id, ed.nombre AS estado_nombre, "
-            "dbo.fn_dominio_activo(d.dominio_id) AS esta_activo "
+            f"{scalar_fn('fn_dominio_activo')}(d.dominio_id) AS esta_activo "
             "FROM dominios d "
             "JOIN estados_dominios ed ON ed.dominio_estado_id = d.dominio_estado_id "
             "WHERE d.dominio_id = ?"
@@ -154,12 +167,14 @@ class TenantRepository:
             "FROM dominios d "
             "JOIN estados_dominios ed ON ed.dominio_estado_id = d.dominio_estado_id "
             "OUTER APPLY ("
-            "SELECT TOP 1 dc.correo FROM dominios_correos dc "
-            "WHERE dc.dominio_id = d.dominio_id ORDER BY dc.dominio_correo_id"
+            "SELECT dc.correo FROM dominios_correos dc "
+            "WHERE dc.dominio_id = d.dominio_id ORDER BY dc.dominio_correo_id "
+            "OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY"
             ") dco "
             "OUTER APPLY ("
-            "SELECT TOP 1 dt.telefono FROM dominios_telefonos dt "
-            "WHERE dt.dominio_id = d.dominio_id ORDER BY dt.dominio_telefono_id"
+            "SELECT dt.telefono FROM dominios_telefonos dt "
+            "WHERE dt.dominio_id = d.dominio_id ORDER BY dt.dominio_telefono_id "
+            "OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY"
             ") dte "
             "ORDER BY d.dominio_id OFFSET ? ROWS FETCH NEXT ? ROWS ONLY"
         )
@@ -233,18 +248,15 @@ class TenantRepository:
         if columns:
             set_clause = ", ".join(f"{column} = ?" for column in columns)
             sql = f"UPDATE dominios SET {set_clause} WHERE dominio_id = ?"
-            cursor = self._conn.cursor()
             started = time.perf_counter()
             try:
-                cursor.execute(sql, [*columns.values(), tenant_id])
+                execute(self._conn, sql, [*columns.values(), tenant_id])
                 self._conn.commit()
                 _log_write("UPDATE dominios", started, status="ok")
             except Exception:
                 self._conn.rollback()
                 _log_write("UPDATE dominios", started, status="error")
                 raise
-            finally:
-                cursor.close()
 
         if email is not None:
             self._upsert_correo(tenant_id, email)
@@ -258,21 +270,24 @@ class TenantRepository:
         dominio_correo_id) row in dominios_correos if one exists, otherwise
         inserts a new one - mirrors the two-step INSERT pattern
         sp_crear_dominio uses at creation time (04-procedures.sql)."""
-        cursor = self._conn.cursor()
         started = time.perf_counter()
         try:
-            existing = cursor.execute(
-                "SELECT TOP 1 dominio_correo_id FROM dominios_correos "
-                "WHERE dominio_id = ? ORDER BY dominio_correo_id",
+            existing = query_view(
+                self._conn,
+                "SELECT dominio_correo_id FROM dominios_correos "
+                "WHERE dominio_id = ? ORDER BY dominio_correo_id "
+                "OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY",
                 [tenant_id],
-            ).fetchone()
+            )
             if existing:
-                cursor.execute(
+                execute(
+                    self._conn,
                     "UPDATE dominios_correos SET correo = ? WHERE dominio_correo_id = ?",
-                    [email, existing[0]],
+                    [email, existing[0]["dominio_correo_id"]],
                 )
             else:
-                cursor.execute(
+                execute(
+                    self._conn,
                     "INSERT INTO dominios_correos (dominio_id, correo) VALUES (?, ?)",
                     [tenant_id, email],
                 )
@@ -282,27 +297,28 @@ class TenantRepository:
             self._conn.rollback()
             _log_write("UPSERT dominios_correos", started, status="error")
             raise
-        finally:
-            cursor.close()
 
     def _upsert_telefono(self, tenant_id: int, phone: str) -> None:
         """Same upsert-by-oldest-row logic as _upsert_correo, against
         dominios_telefonos."""
-        cursor = self._conn.cursor()
         started = time.perf_counter()
         try:
-            existing = cursor.execute(
-                "SELECT TOP 1 dominio_telefono_id FROM dominios_telefonos "
-                "WHERE dominio_id = ? ORDER BY dominio_telefono_id",
+            existing = query_view(
+                self._conn,
+                "SELECT dominio_telefono_id FROM dominios_telefonos "
+                "WHERE dominio_id = ? ORDER BY dominio_telefono_id "
+                "OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY",
                 [tenant_id],
-            ).fetchone()
+            )
             if existing:
-                cursor.execute(
+                execute(
+                    self._conn,
                     "UPDATE dominios_telefonos SET telefono = ? WHERE dominio_telefono_id = ?",
-                    [phone, existing[0]],
+                    [phone, existing[0]["dominio_telefono_id"]],
                 )
             else:
-                cursor.execute(
+                execute(
+                    self._conn,
                     "INSERT INTO dominios_telefonos (dominio_id, telefono) VALUES (?, ?)",
                     [tenant_id, phone],
                 )
@@ -312,8 +328,6 @@ class TenantRepository:
             self._conn.rollback()
             _log_write("UPSERT dominios_telefonos", started, status="error")
             raise
-        finally:
-            cursor.close()
 
 
 def _log_write(label: str, started: float, *, status: str) -> None:

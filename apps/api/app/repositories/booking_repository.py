@@ -1,10 +1,10 @@
 from __future__ import annotations
 
+from datetime import date, datetime, time, timedelta
 from typing import Any
 
-import pyodbc
-
-from app.db import exec_sp, exec_sp_output, query_view
+from app.db import DbConnection, exec_sp, exec_sp_output, query_view
+from app.sql_types import as_date, as_time
 
 # Shared SELECT for the WP7b owner-facing flows (/bookings, /reports/*):
 # aliases v_detalle_reservaciones' own columns (it already exposes
@@ -19,12 +19,12 @@ SELECT
     v.reserva_id                  AS reservacion_id,
     v.dominio_id                  AS dominio_id,
     v.localidad_id                AS localidad_id,
+    v.servicio_id                 AS servicio_id,
     v.localidad_nombre            AS nombre_localidad,
     v.cliente_nombre              AS nombre_cliente,
     v.servicio_nombre             AS nombre_servicio,
-    CAST(v.fecha_inicio AS DATE)  AS fecha_reservacion,
-    CAST(v.fecha_inicio AS TIME)  AS hora_inicio,
-    CAST(v.fecha_final AS TIME)   AS hora_fin,
+    v.fecha_inicio                AS fecha_inicio,
+    v.fecha_final                 AS fecha_final,
     v.estado                      AS estado,
     v.nota_cliente                AS nota_cliente,
     v.codigo_rastreo               AS codigo_rastreo,
@@ -50,18 +50,18 @@ SELECT
     v.dominio_id                                     AS dominio_id,
     v.dominio_slug                                   AS dominio_slug,
     v.localidad_id                                   AS localidad_id,
+    v.servicio_id                                    AS servicio_id,
     v.localidad_nombre                               AS nombre_localidad,
     v.cliente_nombre                                 AS nombre_cliente,
     v.servicio_nombre                                AS nombre_servicio,
-    CAST(v.fecha_inicio AS DATE)                     AS fecha_reservacion,
-    CAST(v.fecha_inicio AS TIME)                     AS hora_inicio,
-    CAST(v.fecha_final AS TIME)                      AS hora_fin,
+    v.fecha_inicio                                   AS fecha_inicio,
+    v.fecha_final                                    AS fecha_final,
     CASE v.estado
-        WHEN N'pendiente'  THEN N'pending'
-        WHEN N'confirmada' THEN N'confirmed'
-        WHEN N'cancelada'  THEN N'cancelled'
-        WHEN N'completada' THEN N'completed'
-        WHEN N'reagendada' THEN N'rescheduled'
+        WHEN 'pendiente'  THEN 'pending'
+        WHEN 'confirmada' THEN 'confirmed'
+        WHEN 'cancelada'  THEN 'cancelled'
+        WHEN 'completada' THEN 'completed'
+        WHEN 'reagendada' THEN 'rescheduled'
         ELSE v.estado
     END                                               AS estado,
     v.nota_cliente                                   AS nota_cliente,
@@ -73,10 +73,29 @@ JOIN codigos_de_rastreos cr ON cr.reserva_id = v.reserva_id
 """
 
 
+def _derive_date_time_fields(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Derives fecha_reservacion/hora_inicio/hora_fin (the intermediate keys
+    map_booking_detail expects) in Python from the full fecha_inicio/
+    fecha_final timestamps, so the SQL stays dialect-neutral."""
+    for row in rows:
+        start = row.pop("fecha_inicio")
+        end = row.pop("fecha_final")
+        row["fecha_reservacion"] = as_date(start)
+        row["hora_inicio"] = as_time(start)
+        if end is not None:
+            row["hora_fin"] = as_time(end)
+    return rows
+
+
+def _first_detail(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
+    derived = _derive_date_time_fields(rows)
+    return derived[0] if derived else None
+
+
 class BookingRepository:
     """reservaciones + codigos_de_rastreos (via v_detalle_reservaciones)."""
 
-    def __init__(self, conn: pyodbc.Connection) -> None:
+    def __init__(self, conn: DbConnection) -> None:
         self._conn = conn
 
     # -- WP7b (/bookings, owner-authenticated) ------------------------------
@@ -150,7 +169,7 @@ class BookingRepository:
         list_by_tenant."""
         sql = DETAIL_SELECT_BASE + " WHERE v.dominio_id = ? AND v.reserva_id = ?"
         rows = query_view(self._conn, sql, [tenant_id, booking_id], label="v_detalle_reservaciones")
-        return rows[0] if rows else None
+        return _first_detail(rows)
 
     def list_by_tenant(
         self,
@@ -159,7 +178,7 @@ class BookingRepository:
         page: int,
         page_size: int,
         status: str | None = None,
-        booking_date: Any | None = None,
+        booking_date: date | None = None,
     ) -> tuple[list[dict[str, Any]], int]:
         """GET /bookings. `status`, if given, must already be the Spanish
         estados_reservaciones.nombre value (see
@@ -171,8 +190,9 @@ class BookingRepository:
             conditions.append("v.estado = ?")
             params.append(status)
         if booking_date is not None:
-            conditions.append("CAST(v.fecha_inicio AS DATE) = ?")
-            params.append(booking_date)
+            day_start = datetime.combine(booking_date, time.min)
+            conditions.append("v.fecha_inicio >= ? AND v.fecha_inicio < ?")
+            params.extend([day_start, day_start + timedelta(days=1)])
         where = " AND ".join(conditions)
 
         count_sql = f"SELECT COUNT(*) AS total FROM v_detalle_reservaciones v WHERE {where}"
@@ -191,7 +211,7 @@ class BookingRepository:
             [*params, (page - 1) * page_size, page_size],
             label="v_detalle_reservaciones",
         )
-        return rows, total
+        return _derive_date_time_fields(rows), total
 
     # -- WP6 public storefront + tracking-code self-service ----------------------
 
@@ -236,7 +256,7 @@ class BookingRepository:
     def get_detail_by_id(self, reserva_id: int) -> dict[str, Any] | None:
         sql = _DETAIL_SELECT + " WHERE v.reserva_id = ?"
         rows = query_view(self._conn, sql, [reserva_id], label="v_detalle_reservaciones")
-        return rows[0] if rows else None
+        return _first_detail(rows)
 
     def get_by_tracking_code(self, tracking_code: str) -> dict[str, Any] | None:
         """Correction (WP6): the WP5 stub did `SELECT * FROM
@@ -248,7 +268,17 @@ class BookingRepository:
         _DETAIL_SELECT's docstring for the full rationale."""
         sql = _DETAIL_SELECT + " WHERE v.codigo_rastreo = ?"
         rows = query_view(self._conn, sql, [tracking_code], label="v_detalle_reservaciones")
-        return rows[0] if rows else None
+        return _first_detail(rows)
+
+    def get_block_start(self, tenant_id: int, block_id: int) -> datetime | None:
+        rows = query_view(
+            self._conn,
+            "SELECT fecha_inicio FROM bloques_de_disponibilidad "
+            "WHERE dominio_id = ? AND bloque_disponibilidad_id = ?",
+            [tenant_id, block_id],
+            label="bloques_de_disponibilidad",
+        )
+        return rows[0]["fecha_inicio"] if rows else None
 
     def cancel(self, tenant_id: int, booking_id: int) -> None:
         """Correction (WP6): sp_cancelar_reservacion's parameters are

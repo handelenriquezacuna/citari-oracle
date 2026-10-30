@@ -42,3 +42,6 @@ Wallet_*.zip
 tnsnames.ora
 sqlnet.ora
 ojdbc.properties
+
+# Secretos locales (wallet de Oracle ADB, etc.): nunca versionar
+.secrets/

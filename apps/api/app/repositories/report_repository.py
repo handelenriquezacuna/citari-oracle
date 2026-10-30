@@ -3,16 +3,14 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
-import pyodbc
-
-from app.db import query_view
-from app.repositories.booking_repository import DETAIL_SELECT_BASE
+from app.db import DbConnection, query_view
+from app.repositories.booking_repository import DETAIL_SELECT_BASE, _derive_date_time_fields
 
 
 class ReportRepository:
     """Read-only access to the WP3 reporting views."""
 
-    def __init__(self, conn: pyodbc.Connection) -> None:
+    def __init__(self, conn: DbConnection) -> None:
         self._conn = conn
 
     def dashboard(self, tenant_id: int) -> dict[str, Any] | None:
@@ -53,7 +51,7 @@ class ReportRepository:
             [tenant_id, (page - 1) * page_size, page_size],
             label="v_detalle_reservaciones",
         )
-        return rows, total
+        return _derive_date_time_fields(rows), total
 
     def services_demand(self, tenant_id: int) -> list[dict[str, Any]]:
         sql = (

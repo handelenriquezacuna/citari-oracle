@@ -4,16 +4,13 @@ No dedicated frontend type file exists yet for the `user` shape
 (apps/frontend/types/ has no auth.ts) - field names mirror the established
 firstName/lastName convention (see apps/frontend/types/customer.ts) plus the
 JWT's own role/tenantId claims (app.security.TokenPayload).
-
-NOTE: email fields are plain `str` (not pydantic.EmailStr) on purpose: the
-fixed runtime dependency list for this WP does not include the optional
-`email-validator` package that EmailStr requires. Format validation, if
-needed, happens in the service layer.
 """
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
+
+from pydantic import EmailStr, Field
 
 from app.schemas.common import CamelModel
 
@@ -46,12 +43,12 @@ class TokenResponse(CamelModel):
 class RegisterOwnerRequest(CamelModel):
     business_name: str
     business_type_id: int
-    slug: str
-    business_email: str
+    slug: Annotated[str, Field(min_length=3, max_length=60, pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$")]
+    business_email: EmailStr
     owner_first_name: str
     owner_last_name: str
-    owner_email: str
-    password: str
+    owner_email: EmailStr
+    password: Annotated[str, Field(min_length=8)]
     phone: str | None = None
 
 

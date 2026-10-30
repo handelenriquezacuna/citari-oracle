@@ -29,6 +29,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.sql_types import as_date, as_time
+
 _STATUS_ES_TO_EN: dict[str, str] = {
     "pendiente": "pending",
     "confirmada": "confirmed",
@@ -58,8 +60,8 @@ def map_booking_detail(row: dict[str, Any]) -> dict[str, Any]:
         "booking_id": row["reservacion_id"],
         "customer_name": row["nombre_cliente"],
         "service_name": row["nombre_servicio"],
-        "booking_date": row["fecha_reservacion"],
-        "start_time": row["hora_inicio"],
+        "booking_date": as_date(row["fecha_reservacion"]),
+        "start_time": as_time(row["hora_inicio"]),
         "status": _translate_status(row["estado"]),
         "tracking_code": row["codigo_rastreo"],
     }
@@ -68,9 +70,16 @@ def map_booking_detail(row: dict[str, Any]) -> dict[str, Any]:
     # get_detail_by_id), same conditional pattern as map_availability_block's
     # is_reserved handling.
     if "hora_fin" in row:
-        result["end_time"] = row["hora_fin"]
+        result["end_time"] = as_time(row["hora_fin"])
     if "nombre_localidad" in row:
         result["location_name"] = row["nombre_localidad"]
     if "nota_cliente" in row:
         result["customer_notes"] = row["nota_cliente"]
+        result["notes"] = row["nota_cliente"]
+    if "dominio_slug" in row:
+        result["tenant_slug"] = row["dominio_slug"]
+    if "servicio_id" in row:
+        result["service_id"] = row["servicio_id"]
+    if "localidad_id" in row:
+        result["location_id"] = row["localidad_id"]
     return result

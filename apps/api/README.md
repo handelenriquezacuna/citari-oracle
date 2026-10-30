@@ -85,6 +85,48 @@ seeding and cleaning up its own rows, and includes cross-tenant isolation checks
 | `CORS_ORIGINS` | `http://localhost:3000` | Comma-separated allowed origins |
 | `LOG_FORMAT` | `json` | `dev` for a human-readable pipe-delimited line, `json` (default) for one JSON object per line |
 
+## Conectar a Oracle
+
+La API corre contra SQL Server (por defecto) o Oracle segun `DB_DIALECT=sqlserver|oracle`.
+El driver `oracledb` usa modo thin: no requiere Oracle Instant Client.
+
+### Oracle local (contenedor)
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.oracle.yml up --build api web oracle
+```
+
+Levanta `gvenzl/oracle-free:23-slim-faststart` (puerto host `11521`), carga
+`database/oracle/api-dev/init` la primera vez y arranca la API con
+`DB_DIALECT=oracle`, `ORACLE_DSN=oracle:1521/FREEPDB1`, usuario `CITARI`.
+
+### Oracle Autonomous Database (OCI) con wallet
+
+1. En OCI, abra su Autonomous Database > *Database connection* > *Download wallet*
+   (elija una contrasena de wallet).
+2. Descomprima el zip en `.secrets/oracle-wallet/` (debe contener `tnsnames.ora`,
+   `ewallet.pem`, `cwallet.sso`).
+3. En `.env` defina `ORACLE_USER`, `ORACLE_PASSWORD`, `ORACLE_DSN` (alias del
+   `tnsnames.ora`, p. ej. `citaridb_medium`) y `ORACLE_WALLET_PASSWORD`.
+4. Ejecute:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.adb.yml up --build api web
+```
+
+El wallet nunca se commitea: `.secrets/` esta en `.gitignore`. Sin Docker,
+exporte `ORACLE_WALLET_DIR` con la ruta de la carpeta descomprimida.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `DB_DIALECT` | `sqlserver` | `sqlserver` u `oracle` |
+| `ORACLE_USER` / `ORACLE_PASSWORD` | `CITARI` / (none) | Credenciales |
+| `ORACLE_DSN` | `localhost:11521/FREEPDB1` | host:puerto/servicio o alias del tnsnames |
+| `ORACLE_SCHEMA` | `CITARI` | `CURRENT_SCHEMA` de cada sesion |
+| `ORACLE_WALLET_DIR` | (none) | Carpeta del wallet (config_dir + wallet_location) |
+| `ORACLE_WALLET_PASSWORD` | (none) | Contrasena del wallet |
+| `ORACLE_POOL_MIN` / `ORACLE_POOL_MAX` | `1` / `5` | Tamano del pool |
+
 ## Production image
 
 Same `Dockerfile` used above for dev (editable install), but production runs

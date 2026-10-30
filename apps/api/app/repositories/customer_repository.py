@@ -2,15 +2,21 @@ from __future__ import annotations
 
 from typing import Any
 
-import pyodbc
-
-from app.db import exec_sp_output, query_view
+from app.db import (
+    DbConnection,
+    exec_sp_output,
+    execute,
+    insert_returning_id,
+    query_view,
+    utc_now,
+)
+from app.sql_types import as_date, as_time
 
 
 class CustomerRepository:
     """clientes."""
 
-    def __init__(self, conn: pyodbc.Connection) -> None:
+    def __init__(self, conn: DbConnection) -> None:
         self._conn = conn
 
     def create(
@@ -58,12 +64,14 @@ class CustomerRepository:
             "SELECT c.*, cco.correo AS correo, cte.telefono AS telefono "
             "FROM clientes c "
             "OUTER APPLY ("
-            "SELECT TOP 1 cc.correo FROM clientes_correos cc "
-            "WHERE cc.cliente_id = c.cliente_id ORDER BY cc.cliente_correo_id"
+            "SELECT cc.correo FROM clientes_correos cc "
+            "WHERE cc.cliente_id = c.cliente_id ORDER BY cc.cliente_correo_id "
+            "OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY"
             ") cco "
             "OUTER APPLY ("
-            "SELECT TOP 1 ct.telefono FROM clientes_telefonos ct "
-            "WHERE ct.cliente_id = c.cliente_id ORDER BY ct.cliente_telefono_id"
+            "SELECT ct.telefono FROM clientes_telefonos ct "
+            "WHERE ct.cliente_id = c.cliente_id ORDER BY ct.cliente_telefono_id "
+            "OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY"
             ") cte "
             "WHERE c.dominio_id = ? AND c.cliente_id = ?"
         )
@@ -83,9 +91,9 @@ class CustomerRepository:
         params: list[Any] = [tenant_id]
         if q:
             conditions.append(
-                "(c.nombre LIKE ? OR EXISTS ("
+                "(LOWER(c.nombre) LIKE LOWER(?) OR EXISTS ("
                 "SELECT 1 FROM clientes_correos cc "
-                "WHERE cc.cliente_id = c.cliente_id AND cc.correo LIKE ?"
+                "WHERE cc.cliente_id = c.cliente_id AND LOWER(cc.correo) LIKE LOWER(?)"
                 "))"
             )
             like = f"%{q}%"
@@ -101,12 +109,14 @@ class CustomerRepository:
             "SELECT c.*, cco.correo AS correo, cte.telefono AS telefono "
             "FROM clientes c "
             "OUTER APPLY ("
-            "SELECT TOP 1 cc.correo FROM clientes_correos cc "
-            "WHERE cc.cliente_id = c.cliente_id ORDER BY cc.cliente_correo_id"
+            "SELECT cc.correo FROM clientes_correos cc "
+            "WHERE cc.cliente_id = c.cliente_id ORDER BY cc.cliente_correo_id "
+            "OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY"
             ") cco "
             "OUTER APPLY ("
-            "SELECT TOP 1 ct.telefono FROM clientes_telefonos ct "
-            "WHERE ct.cliente_id = c.cliente_id ORDER BY ct.cliente_telefono_id"
+            "SELECT ct.telefono FROM clientes_telefonos ct "
+            "WHERE ct.cliente_id = c.cliente_id ORDER BY ct.cliente_telefono_id "
+            "OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY"
             ") cte "
             f"WHERE {where} ORDER BY c.nombre, c.cliente_id "
             "OFFSET ? ROWS FETCH NEXT ? ROWS ONLY"
@@ -153,18 +163,15 @@ class CustomerRepository:
         if columns:
             set_clause = ", ".join(f"{column} = ?" for column in columns)
             sql = (
-                f"UPDATE clientes SET {set_clause}, actualizado_en = SYSUTCDATETIME() "
+                f"UPDATE clientes SET {set_clause}, actualizado_en = ? "
                 "WHERE dominio_id = ? AND cliente_id = ?"
             )
-            cursor = self._conn.cursor()
             try:
-                cursor.execute(sql, [*columns.values(), tenant_id, customer_id])
+                execute(self._conn, sql, [*columns.values(), utc_now(), tenant_id, customer_id])
                 self._conn.commit()
             except Exception:
                 self._conn.rollback()
                 raise
-            finally:
-                cursor.close()
 
         if email is not None:
             self._upsert_correo(customer_id, email)
@@ -178,56 +185,60 @@ class CustomerRepository:
         cliente_correo_id) row in clientes_correos if one exists, otherwise
         inserts a new one - mirrors the two-step INSERT pattern
         sp_crear_cliente uses at creation time (04-procedures.sql)."""
-        cursor = self._conn.cursor()
         try:
-            existing = cursor.execute(
-                "SELECT TOP 1 cliente_correo_id FROM clientes_correos "
-                "WHERE cliente_id = ? ORDER BY cliente_correo_id",
+            existing = query_view(
+                self._conn,
+                "SELECT cliente_correo_id FROM clientes_correos "
+                "WHERE cliente_id = ? ORDER BY cliente_correo_id "
+                "OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY",
                 [customer_id],
-            ).fetchone()
+            )
             if existing:
-                cursor.execute(
+                execute(
+                    self._conn,
                     "UPDATE clientes_correos SET correo = ? WHERE cliente_correo_id = ?",
-                    [email, existing[0]],
+                    [email, existing[0]["cliente_correo_id"]],
                 )
             else:
-                cursor.execute(
-                    "INSERT INTO clientes_correos (cliente_id, correo) VALUES (?, ?)",
-                    [customer_id, email],
+                insert_returning_id(
+                    self._conn,
+                    "clientes_correos",
+                    {"cliente_id": customer_id, "correo": email},
+                    "cliente_correo_id",
                 )
             self._conn.commit()
         except Exception:
             self._conn.rollback()
             raise
-        finally:
-            cursor.close()
 
     def _upsert_telefono(self, customer_id: int, phone: str) -> None:
         """Same upsert-by-oldest-row logic as _upsert_correo, against
         clientes_telefonos."""
-        cursor = self._conn.cursor()
         try:
-            existing = cursor.execute(
-                "SELECT TOP 1 cliente_telefono_id FROM clientes_telefonos "
-                "WHERE cliente_id = ? ORDER BY cliente_telefono_id",
+            existing = query_view(
+                self._conn,
+                "SELECT cliente_telefono_id FROM clientes_telefonos "
+                "WHERE cliente_id = ? ORDER BY cliente_telefono_id "
+                "OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY",
                 [customer_id],
-            ).fetchone()
+            )
             if existing:
-                cursor.execute(
+                execute(
+                    self._conn,
                     "UPDATE clientes_telefonos SET telefono = ? WHERE cliente_telefono_id = ?",
-                    [phone, existing[0]],
+                    [phone, existing[0]["cliente_telefono_id"]],
                 )
             else:
-                cursor.execute(
-                    "INSERT INTO clientes_telefonos (cliente_id, telefono) VALUES (?, ?)",
-                    [customer_id, phone],
+                insert_returning_id(
+                    self._conn,
+                    "clientes_telefonos",
+                    {"cliente_id": customer_id, "telefono": phone},
+                    "cliente_telefono_id",
                 )
             self._conn.commit()
         except Exception:
             self._conn.rollback()
             raise
-        finally:
-            cursor.close()
 
     def booking_history(self, tenant_id: int, customer_id: int) -> list[dict[str, Any]]:
         """GET /customers/{id}/bookings, per v_historial_reservaciones_cliente
@@ -243,8 +254,7 @@ class CustomerRepository:
             "h.reserva_id      AS reservacion_id, "
             "h.cliente_nombre  AS nombre_cliente, "
             "h.servicio_nombre AS nombre_servicio, "
-            "CAST(h.fecha_inicio AS DATE) AS fecha_reservacion, "
-            "CAST(h.fecha_inicio AS TIME) AS hora_inicio, "
+            "h.fecha_inicio    AS fecha_inicio, "
             "h.estado          AS estado, "
             "cr.codigo_rastreo AS codigo_rastreo "
             "FROM v_historial_reservaciones_cliente h "
@@ -252,9 +262,14 @@ class CustomerRepository:
             "WHERE h.dominio_id = ? AND h.cliente_id = ? "
             "ORDER BY h.fecha_inicio DESC"
         )
-        return query_view(
+        rows = query_view(
             self._conn,
             sql,
             [tenant_id, customer_id],
             label="v_historial_reservaciones_cliente",
         )
+        for row in rows:
+            start = row.pop("fecha_inicio")
+            row["fecha_reservacion"] = as_date(start)
+            row["hora_inicio"] = as_time(start)
+        return rows

@@ -3,15 +3,14 @@ from __future__ import annotations
 from datetime import date, datetime, time
 from typing import Any
 
-import pyodbc
-
-from app.db import exec_sp_output, query_view
+from app.db import DbConnection, exec_sp_output, execute, query_view, utc_now
+from app.sql_types import as_date, as_time
 
 
 class AvailabilityRepository:
     """bloques_de_disponibilidad / v_estado_disponibilidad."""
 
-    def __init__(self, conn: pyodbc.Connection) -> None:
+    def __init__(self, conn: DbConnection) -> None:
         self._conn = conn
 
     def create_block(
@@ -53,16 +52,33 @@ class AvailabilityRepository:
     _OWNER_SELECT = (
         "SELECT "
         "bloque_id AS bloque_disponibilidad_id, "
-        "CAST(fecha_de_bloque AS DATE) AS fecha_bloque, "
-        "CAST(fecha_inicio AS TIME) AS hora_inicio, "
-        "CAST(fecha_final AS TIME) AS hora_fin, "
-        "reservado AS esta_reservado "
+        "fecha_de_bloque AS fecha_bloque, "
+        "fecha_inicio AS fecha_inicio, "
+        "fecha_final AS fecha_final, "
+        "reservado AS esta_reservado, "
+        "localidad_id AS localidad_id, "
+        "localidad_nombre AS localidad_nombre "
         "FROM v_estado_disponibilidad"
     )
 
+    @staticmethod
+    def _derive_times(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """hora_inicio/hora_fin (the keys map_availability_block expects)
+        derived in Python from the full timestamps - keeps the SQL
+        dialect-neutral."""
+        for row in rows:
+            start = row.pop("fecha_inicio")
+            end = row.pop("fecha_final")
+            row["fecha_bloque"] = as_date(row["fecha_bloque"])
+            row["hora_inicio"] = as_time(start)
+            row["hora_fin"] = as_time(end)
+        return rows
+
     def get_by_id(self, tenant_id: int, block_id: int) -> dict[str, Any] | None:
         sql = self._OWNER_SELECT + " WHERE dominio_id = ? AND bloque_id = ?"
-        rows = query_view(self._conn, sql, [tenant_id, block_id], label="v_estado_disponibilidad")
+        rows = self._derive_times(
+            query_view(self._conn, sql, [tenant_id, block_id], label="v_estado_disponibilidad")
+        )
         return rows[0] if rows else None
 
     def list_owner(
@@ -110,26 +126,24 @@ class AvailabilityRepository:
             [*params, (page - 1) * page_size, page_size],
             label="v_estado_disponibilidad",
         )
-        return rows, total
+        return self._derive_times(rows), total
 
     def deactivate(self, tenant_id: int, block_id: int) -> None:
         """Soft delete: activo = 0. No SP exists for this - callers must
         have already checked for an active reservation (see
         app.services.availability_service.AvailabilityService.delete_block)
         since this table has no CHECK against that on its own."""
-        cursor = self._conn.cursor()
         try:
-            cursor.execute(
-                "UPDATE bloques_de_disponibilidad SET activo = 0, actualizado_en = SYSUTCDATETIME() "
+            execute(
+                self._conn,
+                "UPDATE bloques_de_disponibilidad SET activo = 0, actualizado_en = ? "
                 "WHERE dominio_id = ? AND bloque_disponibilidad_id = ?",
-                [tenant_id, block_id],
+                [utc_now(), tenant_id, block_id],
             )
             self._conn.commit()
         except Exception:
             self._conn.rollback()
             raise
-        finally:
-            cursor.close()
 
     def list_public(
         self,
@@ -137,6 +151,7 @@ class AvailabilityRepository:
         *,
         block_date: date | None = None,
         location_id: int | None = None,
+        min_duration_minutes: int | None = None,
     ) -> list[dict[str, Any]]:
         """GET /public/{slug}/availability (WP6). Correction: the WP5 stub
         filtered on `slug`/`fecha_bloque` - v_estado_disponibilidad has
@@ -152,8 +167,13 @@ class AvailabilityRepository:
         back 0/false here, which is exactly the "isReserved siempre false
         aqui" rule from the WP6 brief.
         """
-        conditions = ["dominio_slug = ?", "bloque_activo = 1", "reservado = 0"]
-        params: list[Any] = [slug]
+        conditions = [
+            "dominio_slug = ?",
+            "bloque_activo = 1",
+            "reservado = 0",
+            "fecha_inicio > ?",
+        ]
+        params: list[Any] = [slug, utc_now()]
         if block_date is not None:
             conditions.append("fecha_de_bloque = ?")
             params.append(block_date)
@@ -164,13 +184,32 @@ class AvailabilityRepository:
         sql = (
             "SELECT "
             "bloque_id AS bloque_disponibilidad_id, "
-            "CAST(fecha_de_bloque AS DATE) AS fecha_bloque, "
-            "CAST(fecha_inicio AS TIME) AS hora_inicio, "
-            "CAST(fecha_final AS TIME) AS hora_fin, "
+            "fecha_de_bloque AS fecha_bloque, "
+            "fecha_inicio AS fecha_inicio, "
+            "fecha_final AS fecha_final, "
             "reservado AS esta_reservado, "
-            "localidad_id "
+            "localidad_id, "
+            "localidad_nombre "
             "FROM v_estado_disponibilidad "
             "WHERE " + " AND ".join(conditions) + " "
             "ORDER BY fecha_de_bloque, fecha_inicio"
         )
-        return query_view(self._conn, sql, params, label="v_estado_disponibilidad")
+        rows = query_view(self._conn, sql, params, label="v_estado_disponibilidad")
+        if min_duration_minutes is not None:
+            rows = [
+                r
+                for r in rows
+                if (r["fecha_final"] - r["fecha_inicio"]).total_seconds() / 60
+                >= min_duration_minutes
+            ]
+        return self._derive_times(rows)
+
+    def get_service_duration(self, slug: str, service_id: int) -> int | None:
+        rows = query_view(
+            self._conn,
+            "SELECT duracion_minutos FROM v_servicios_publicos "
+            "WHERE dominio_slug = ? AND servicio_id = ?",
+            [slug, service_id],
+            label="v_servicios_publicos",
+        )
+        return int(rows[0]["duracion_minutos"]) if rows else None
