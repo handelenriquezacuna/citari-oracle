@@ -154,7 +154,7 @@ class AuthService:
             name=business_name,
             slug=slug,
             email=business_email,
-            phone=None,
+            phone=phone,
             description=None,
             logo_url=None,
             public_message=None,

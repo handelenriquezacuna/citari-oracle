@@ -2,15 +2,18 @@ from __future__ import annotations
 
 from typing import Any
 
-import pyodbc
+from app.db import DbConnection, exec_sp, exec_sp_output, query_view
 
-from app.db import exec_sp, exec_sp_output, query_view
+_SELECT_WITH_CATEGORY = (
+    "SELECT s.*, c.nombre AS categoria_nombre FROM servicios s "
+    "LEFT JOIN categorias_servicios c ON c.categoria_id = s.categoria_id"
+)
 
 
 class ServiceRepository:
     """servicios."""
 
-    def __init__(self, conn: pyodbc.Connection) -> None:
+    def __init__(self, conn: DbConnection) -> None:
         self._conn = conn
 
     def create(
@@ -85,7 +88,7 @@ class ServiceRepository:
         return self.get_by_id(tenant_id, service_id)
 
     def get_by_id(self, tenant_id: int, service_id: int) -> dict[str, Any] | None:
-        sql = "SELECT * FROM servicios WHERE dominio_id = ? AND servicio_id = ?"
+        sql = _SELECT_WITH_CATEGORY + " WHERE s.dominio_id = ? AND s.servicio_id = ?"
         rows = query_view(self._conn, sql, [tenant_id, service_id])
         return rows[0] if rows else None
 
@@ -94,20 +97,20 @@ class ServiceRepository:
     ) -> tuple[list[dict[str, Any]], int]:
         """WP7b correction: the real active-flag column is `activo` (the WP5
         stub filtered on the non-existent `esta_activo`)."""
-        conditions = ["dominio_id = ?", "activo = 1"]
+        conditions = ["s.dominio_id = ?", "s.activo = 1"]
         params: list[Any] = [tenant_id]
         if category_id is not None:
-            conditions.append("categoria_id = ?")
+            conditions.append("s.categoria_id = ?")
             params.append(category_id)
         where = " AND ".join(conditions)
 
         total_rows = query_view(
-            self._conn, f"SELECT COUNT(*) AS total FROM servicios WHERE {where}", params
+            self._conn, f"SELECT COUNT(*) AS total FROM servicios s WHERE {where}", params
         )
         total = int(total_rows[0]["total"]) if total_rows else 0
 
         sql = (
-            f"SELECT * FROM servicios WHERE {where} ORDER BY nombre, servicio_id "
+            _SELECT_WITH_CATEGORY + f" WHERE {where} ORDER BY s.nombre, s.servicio_id "
             "OFFSET ? ROWS FETCH NEXT ? ROWS ONLY"
         )
         rows = query_view(self._conn, sql, [*params, (page - 1) * page_size, page_size])

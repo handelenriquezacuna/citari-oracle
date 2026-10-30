@@ -2,15 +2,13 @@ from __future__ import annotations
 
 from typing import Any
 
-import pyodbc
-
-from app.db import query_view
+from app.db import DbConnection, query_view
 
 
 class BusinessTypeRepository:
     """tipos_negocios (read-only catalog)."""
 
-    def __init__(self, conn: pyodbc.Connection) -> None:
+    def __init__(self, conn: DbConnection) -> None:
         self._conn = conn
 
     def list_business_types(self) -> list[dict[str, Any]]:

@@ -2,9 +2,11 @@ from __future__ import annotations
 
 from typing import Any
 
-import pyodbc
+from app.db import DbConnection, execute, insert_returning_id, query_view, utc_now
 
-from app.db import query_view
+
+def _db_values(columns: dict[str, Any]) -> list[Any]:
+    return [int(v) if isinstance(v, bool) else v for v in columns.values()]
 
 
 class ServiceCategoryRepository:
@@ -12,17 +14,22 @@ class ServiceCategoryRepository:
     docs/sql-signatures.md) - every write here is a direct parameterized
     statement, per the WP7b brief."""
 
-    def __init__(self, conn: pyodbc.Connection) -> None:
+    def __init__(self, conn: DbConnection) -> None:
         self._conn = conn
 
     def create(self, *, tenant_id: int, name: str, description: str | None) -> dict[str, Any]:
-        sql = (
-            "INSERT INTO categorias_servicios (dominio_id, nombre, descripcion) "
-            "OUTPUT INSERTED.* VALUES (?, ?, ?)"
-        )
-        rows = query_view(self._conn, sql, [tenant_id, name, description])
-        self._conn.commit()
-        return rows[0] if rows else {}
+        try:
+            category_id = insert_returning_id(
+                self._conn,
+                "categorias_servicios",
+                {"dominio_id": tenant_id, "nombre": name, "descripcion": description},
+                "categoria_id",
+            )
+            self._conn.commit()
+        except Exception:
+            self._conn.rollback()
+            raise
+        return self.get_by_id(tenant_id, category_id) or {}
 
     def get_by_id(self, tenant_id: int, category_id: int) -> dict[str, Any] | None:
         """WP7b correction: the real primary key is `categoria_id` (the WP5
@@ -73,17 +80,18 @@ class ServiceCategoryRepository:
         if columns:
             set_clause = ", ".join(f"{column} = ?" for column in columns)
             sql = (
-                f"UPDATE categorias_servicios SET {set_clause}, actualizado_en = SYSUTCDATETIME() "
+                f"UPDATE categorias_servicios SET {set_clause}, actualizado_en = ? "
                 "WHERE dominio_id = ? AND categoria_id = ?"
             )
-            cursor = self._conn.cursor()
             try:
-                cursor.execute(sql, [*columns.values(), tenant_id, category_id])
+                execute(
+                    self._conn,
+                    sql,
+                    [*_db_values(columns), utc_now(), tenant_id, category_id],
+                )
                 self._conn.commit()
             except Exception:
                 self._conn.rollback()
                 raise
-            finally:
-                cursor.close()
 
         return self.get_by_id(tenant_id, category_id)

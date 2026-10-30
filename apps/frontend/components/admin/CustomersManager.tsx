@@ -10,9 +10,11 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Pagination } from "@/components/ui/pagination";
 import { ErrorBanner, ManagerHeader } from "@/components/admin/manager-ui";
-import { apiPost, isMockMode } from "@/lib/api";
+import { apiPatch, apiPost, isMockMode } from "@/lib/api";
 import { endpoints } from "@/lib/endpoints";
+import { textareaClass } from "@/components/ui/page-header";
 import { errMessage, useResource } from "@/lib/resource";
 import type { Customer } from "@/types/customer";
 
@@ -22,14 +24,21 @@ const initialCustomers: Customer[] = [
   { customerId: 3, firstName: "Daniela", lastName: "Rojas", email: "daniela@email.com", phone: "8585-3434" }
 ];
 
-const emptyForm = { firstName: "", lastName: "", email: "", phone: "", notes: "" };
+const emptyForm = { firstName: "", lastName: "", lastName2: "", email: "", phone: "", notes: "" };
+
+// `lastName` from the API is "apellido_1 apellido_2"; the form edits them apart.
+function firstSurname(c: Customer) {
+  const second = c.lastName2?.trim();
+  if (second && c.lastName.endsWith(` ${second}`)) return c.lastName.slice(0, -(second.length + 1));
+  return c.lastName;
+}
 
 function initials(c: Customer) {
   return `${c.firstName[0] ?? ""}${c.lastName[0] ?? ""}`.toUpperCase();
 }
 
 export function CustomersManager() {
-  const { items: customers, setItems: setCustomers, loading, error, setError, reload } = useResource<Customer>(
+  const { items: customers, setItems: setCustomers, loading, error, setError, reload, page, setPage, total, totalPages } = useResource<Customer>(
     endpoints.customers.list,
     initialCustomers
   );
@@ -37,27 +46,55 @@ export function CustomersManager() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [busy, setBusy] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
 
   const term = search.toLowerCase();
   const filtered = customers.filter((c) => `${c.firstName} ${c.lastName} ${c.email} ${c.phone}`.toLowerCase().includes(term));
 
+  function openNew() {
+    setForm(emptyForm);
+    setEditingId(null);
+    setIsModalOpen(true);
+  }
+
+  function openEdit(c: Customer) {
+    setForm({ firstName: c.firstName, lastName: firstSurname(c), lastName2: c.lastName2 ?? "", email: c.email, phone: c.phone, notes: c.notes ?? "" });
+    setEditingId(c.customerId);
+    setError(null);
+    setIsModalOpen(true);
+  }
+
   async function saveCustomer() {
     if (!form.firstName.trim() || !form.lastName.trim()) return;
     setError(null);
+    const body = {
+      firstName: form.firstName,
+      lastName: form.lastName,
+      lastName2: form.lastName2.trim(),
+      email: form.email,
+      phone: form.phone,
+      notes: form.notes
+    };
     if (isMockMode()) {
-      setCustomers((current) => [...current, { customerId: Date.now(), ...form }]);
+      const local: Customer = { customerId: editingId ?? Date.now(), ...form, lastName2: form.lastName2 || null };
+      setCustomers((current) => (editingId ? current.map((c) => (c.customerId === editingId ? local : c)) : [...current, local]));
       setForm(emptyForm);
       setIsModalOpen(false);
       return;
     }
     setBusy(true);
     try {
-      const created = await apiPost<Customer>(endpoints.customers.list, form);
-      setCustomers((current) => [...current, created]);
+      if (editingId) {
+        const updated = await apiPatch<Customer>(endpoints.customers.byId(editingId), body);
+        setCustomers((current) => current.map((c) => (c.customerId === editingId ? updated : c)));
+      } else {
+        const created = await apiPost<Customer>(endpoints.customers.list, body);
+        setCustomers((current) => [...current, created]);
+      }
       setForm(emptyForm);
       setIsModalOpen(false);
     } catch (err) {
-      setError(errMessage(err, "No se pudo registrar el cliente."));
+      setError(errMessage(err, "No se pudo guardar el cliente."));
     } finally {
       setBusy(false);
     }
@@ -68,7 +105,7 @@ export function CustomersManager() {
       <ManagerHeader
         title="Clientes"
         subtitle="Personas que han reservado en tu negocio."
-        action={<Button onClick={() => { setForm(emptyForm); setIsModalOpen(true); }}><Plus />Agregar cliente</Button>}
+        action={<Button onClick={openNew}><Plus />Agregar cliente</Button>}
       />
 
       {error ? <ErrorBanner message={error} onRetry={reload} /> : null}
@@ -102,7 +139,7 @@ export function CustomersManager() {
                 </TableRow>
               ) : (
                 filtered.map((customer) => (
-                  <TableRow key={customer.customerId}>
+                  <TableRow key={customer.customerId} className="cursor-pointer" onClick={() => openEdit(customer)}>
                     <TableCell className="pl-6">
                       <div className="flex items-center gap-3">
                         <Avatar className="h-8 w-8"><AvatarFallback>{initials(customer)}</AvatarFallback></Avatar>
@@ -116,10 +153,11 @@ export function CustomersManager() {
               )}
             </TableBody>
           </Table>
+          {!loading && total > 0 ? <Pagination page={page} totalPages={totalPages} total={total} onPageChange={setPage} /> : null}
         </CardContent>
       </Card>
 
-      <Modal open={isModalOpen} onClose={() => setIsModalOpen(false)} title="Nuevo cliente">
+      <Modal open={isModalOpen} onClose={() => setIsModalOpen(false)} title={editingId ? "Editar cliente" : "Nuevo cliente"}>
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-2">
@@ -132,6 +170,10 @@ export function CustomersManager() {
             </div>
           </div>
           <div className="space-y-2">
+            <Label htmlFor="cus-last2">Segundo apellido (opcional)</Label>
+            <Input id="cus-last2" value={form.lastName2} onChange={(e) => setForm({ ...form, lastName2: e.target.value })} />
+          </div>
+          <div className="space-y-2">
             <Label htmlFor="cus-email">Correo electronico</Label>
             <Input id="cus-email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
           </div>
@@ -139,9 +181,13 @@ export function CustomersManager() {
             <Label htmlFor="cus-phone">Telefono</Label>
             <Input id="cus-phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
           </div>
+          <div className="space-y-2">
+            <Label htmlFor="cus-notes">Notas</Label>
+            <textarea id="cus-notes" className={textareaClass} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+          </div>
           <div className="flex justify-end gap-3 pt-2">
             <Button variant="outline" onClick={() => setIsModalOpen(false)}>Cancelar</Button>
-            <Button onClick={saveCustomer} disabled={busy}>{busy ? "Guardando..." : "Agregar"}</Button>
+            <Button onClick={saveCustomer} disabled={busy}>{busy ? "Guardando..." : editingId ? "Guardar" : "Agregar"}</Button>
           </div>
         </div>
       </Modal>

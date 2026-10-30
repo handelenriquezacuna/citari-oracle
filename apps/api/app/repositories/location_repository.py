@@ -2,16 +2,14 @@ from __future__ import annotations
 
 from typing import Any
 
-import pyodbc
-
-from app.db import query_view
+from app.db import DbConnection, execute, insert_returning_id, query_view, utc_now
 
 
 class LocationRepository:
     """localidades. No stored procedure exists for this table - every write
     here is a direct parameterized statement, per the WP7b brief."""
 
-    def __init__(self, conn: pyodbc.Connection) -> None:
+    def __init__(self, conn: DbConnection) -> None:
         self._conn = conn
 
     # direcciones is a reutilizable catalog (provincia/canton/distrito/
@@ -23,10 +21,10 @@ class LocationRepository:
         "FROM localidades l "
         "JOIN direcciones d ON d.direccion_id = l.direccion_id "
         "OUTER APPLY ("
-        "    SELECT TOP 1 t.telefono "
+        "    SELECT t.telefono "
         "    FROM localidades_telefonos t "
         "    WHERE t.localidad_id = l.localidad_id "
-        "    ORDER BY t.localidad_telefono_id"
+        "    ORDER BY t.localidad_telefono_id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY"
         ") lt "
     )
 
@@ -54,25 +52,31 @@ class LocationRepository:
         translated to pyodbc since no stored procedure exists for this table.
         """
         try:
-            direccion_rows = query_view(
+            direccion_id = insert_returning_id(
                 self._conn,
-                "INSERT INTO direcciones (provincia, canton, distrito, codigo_postal) "
-                "OUTPUT INSERTED.direccion_id VALUES (?, ?, ?, ?)",
-                [provincia, canton, distrito, codigo_postal],
+                "direcciones",
+                {
+                    "provincia": provincia,
+                    "canton": canton,
+                    "distrito": distrito,
+                    "codigo_postal": codigo_postal,
+                },
+                "direccion_id",
             )
-            direccion_id = direccion_rows[0]["direccion_id"]
-
-            location_rows = query_view(
+            location_id = insert_returning_id(
                 self._conn,
-                "INSERT INTO localidades (dominio_id, direccion_id, nombre, principal) "
-                "OUTPUT INSERTED.* VALUES (?, ?, ?, ?)",
-                [tenant_id, direccion_id, name, is_main],
+                "localidades",
+                {
+                    "dominio_id": tenant_id,
+                    "direccion_id": direccion_id,
+                    "nombre": name,
+                    "principal": int(is_main),
+                },
+                "localidad_id",
             )
-            location = location_rows[0] if location_rows else {}
-            location_id = location.get("localidad_id")
 
-            if phone and location_id is not None:
-                query_view(
+            if phone:
+                execute(
                     self._conn,
                     "INSERT INTO localidades_telefonos (localidad_id, telefono) VALUES (?, ?)",
                     [location_id, phone],
@@ -83,8 +87,6 @@ class LocationRepository:
             self._conn.rollback()
             raise
 
-        if location_id is None:
-            return {}
         return self.get_by_id(tenant_id, location_id) or {}
 
     def get_by_id(self, tenant_id: int, location_id: int) -> dict[str, Any] | None:
@@ -141,9 +143,9 @@ class LocationRepository:
         if name is not None:
             columns["nombre"] = name
         if is_main is not None:
-            columns["principal"] = is_main
+            columns["principal"] = int(is_main)
         if is_active is not None:
-            columns["activo"] = is_active
+            columns["activo"] = int(is_active)
 
         address_changed = any(
             value is not None for value in (provincia, canton, distrito, codigo_postal)
@@ -154,28 +156,31 @@ class LocationRepository:
                 current = self.get_by_id(tenant_id, location_id)
                 if current is None:
                     return None
-                direccion_rows = query_view(
+                columns["direccion_id"] = insert_returning_id(
                     self._conn,
-                    "INSERT INTO direcciones (provincia, canton, distrito, codigo_postal) "
-                    "OUTPUT INSERTED.direccion_id VALUES (?, ?, ?, ?)",
-                    [
-                        provincia if provincia is not None else current["provincia"],
-                        canton if canton is not None else current["canton"],
-                        distrito if distrito is not None else current["distrito"],
-                        codigo_postal if codigo_postal is not None else current["codigo_postal"],
-                    ],
+                    "direcciones",
+                    {
+                        "provincia": provincia if provincia is not None else current["provincia"],
+                        "canton": canton if canton is not None else current["canton"],
+                        "distrito": distrito if distrito is not None else current["distrito"],
+                        "codigo_postal": (
+                            codigo_postal if codigo_postal is not None else current["codigo_postal"]
+                        ),
+                    },
+                    "direccion_id",
                 )
-                columns["direccion_id"] = direccion_rows[0]["direccion_id"]
 
             if columns:
                 set_clause = ", ".join(f"{column} = ?" for column in columns)
                 sql = (
-                    f"UPDATE localidades SET {set_clause}, actualizado_en = SYSUTCDATETIME() "
+                    f"UPDATE localidades SET {set_clause}, actualizado_en = ? "
                     "WHERE dominio_id = ? AND localidad_id = ?"
                 )
-                cursor = self._conn.cursor()
-                cursor.execute(sql, [*columns.values(), tenant_id, location_id])
-                cursor.close()
+                execute(
+                    self._conn,
+                    sql,
+                    [*columns.values(), utc_now(), tenant_id, location_id],
+                )
 
             if phone is not None:
                 self._upsert_phone(location_id, phone)
@@ -193,18 +198,19 @@ class LocationRepository:
         exists, else insert a new one."""
         existing = query_view(
             self._conn,
-            "SELECT TOP 1 localidad_telefono_id FROM localidades_telefonos "
-            "WHERE localidad_id = ? ORDER BY localidad_telefono_id",
+            "SELECT localidad_telefono_id FROM localidades_telefonos "
+            "WHERE localidad_id = ? ORDER BY localidad_telefono_id "
+            "OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY",
             [location_id],
         )
         if existing:
-            query_view(
+            execute(
                 self._conn,
                 "UPDATE localidades_telefonos SET telefono = ? WHERE localidad_telefono_id = ?",
                 [phone, existing[0]["localidad_telefono_id"]],
             )
         else:
-            query_view(
+            execute(
                 self._conn,
                 "INSERT INTO localidades_telefonos (localidad_id, telefono) VALUES (?, ?)",
                 [location_id, phone],

@@ -15,6 +15,14 @@ def _split_last_name(last_name: str) -> tuple[str, str | None]:
     return last_name, None
 
 
+def _resolve_last_names(last_name: str, last_name_2: str | None) -> tuple[str, str | None]:
+    """An explicit `last_name_2` (even "") wins and keeps `last_name` whole;
+    when only `last_name` arrives, fall back to the legacy space split."""
+    if last_name_2 is not None:
+        return last_name.strip(), (last_name_2.strip() or None)
+    return _split_last_name(last_name)
+
+
 class CustomerService:
     def __init__(self, repo: CustomerRepository) -> None:
         self._repo = repo
@@ -28,8 +36,9 @@ class CustomerService:
         email: str,
         phone: str,
         notes: str | None,
+        last_name_2: str | None = None,
     ) -> dict:
-        last_name_1, last_name_2 = _split_last_name(last_name)
+        last_name_1, last_name_2 = _resolve_last_names(last_name, last_name_2)
         return self._repo.create(
             tenant_id=tenant_id,
             first_name=first_name,
@@ -58,11 +67,13 @@ class CustomerService:
         email: str | None = None,
         phone: str | None = None,
         notes: str | None = None,
+        last_name_2: str | None = None,
     ) -> dict | None:
         last_name_1: str | None = None
-        last_name_2: str | None = None
         if last_name is not None:
-            last_name_1, last_name_2 = _split_last_name(last_name)
+            last_name_1, last_name_2 = _resolve_last_names(last_name, last_name_2)
+        elif last_name_2 is not None:
+            last_name_2 = last_name_2.strip() or None
         return self._repo.update(
             tenant_id,
             customer_id,

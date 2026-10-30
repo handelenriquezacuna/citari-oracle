@@ -31,6 +31,7 @@ def map_customer(row: dict[str, Any]) -> dict[str, Any]:
         "customer_id": row["cliente_id"],
         "first_name": row["nombre"],
         "last_name": _combine_last_name(row["apellido_1"], row.get("apellido_2")),
+        "last_name_2": row.get("apellido_2") or None,
         "email": row["correo"],
         "phone": row["telefono"],
         "notes": row.get("notas"),

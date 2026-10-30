@@ -7,6 +7,7 @@ API-specific ones (JWT_SECRET, JWT_EXPIRES_MIN, CORS_ORIGINS, LOG_FORMAT).
 from __future__ import annotations
 
 from functools import lru_cache
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -17,6 +18,22 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    # Database engine: "sqlserver" (default) or "oracle"
+    db_dialect: Literal["sqlserver", "oracle"] = "sqlserver"
+
+    # Oracle connection (only used when DB_DIALECT=oracle). ORACLE_DSN is
+    # host:port/service for a local container, or a tnsnames alias for an
+    # Autonomous Database wallet. ORACLE_WALLET_DIR, when set, is used as both
+    # config_dir and wallet_location.
+    oracle_user: str = "CITARI"
+    oracle_password: str = ""
+    oracle_dsn: str = "localhost:11521/FREEPDB1"
+    oracle_schema: str = "CITARI"
+    oracle_wallet_dir: str | None = None
+    oracle_wallet_password: str | None = None
+    oracle_pool_min: int = 1
+    oracle_pool_max: int = 5
 
     # SQL Server connection
     sqlserver_host: str = "localhost"

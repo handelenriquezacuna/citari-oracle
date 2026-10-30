@@ -2,15 +2,13 @@ from __future__ import annotations
 
 from typing import Any
 
-import pyodbc
-
-from app.db import exec_sp_output, query_view
+from app.db import DbConnection, exec_sp_output, query_view
 
 
 class TenantOwnerRepository:
     """duenos_de_dominios."""
 
-    def __init__(self, conn: pyodbc.Connection) -> None:
+    def __init__(self, conn: DbConnection) -> None:
         self._conn = conn
 
     def create_owner(
@@ -63,7 +61,7 @@ class TenantOwnerRepository:
         sql = (
             "SELECT d.*, dc.correo AS correo FROM duenos_de_dominios d "
             "JOIN duenos_de_dominios_correos dc ON dc.dueno_id = d.dueno_id "
-            "AND dc.correo = ?"
+            "AND LOWER(dc.correo) = LOWER(?)"
         )
         rows = query_view(self._conn, sql, [email], label="duenos_de_dominios")
         return rows[0] if rows else None
@@ -81,9 +79,9 @@ class TenantOwnerRepository:
             "SELECT d.*, dco.correo AS correo "
             "FROM duenos_de_dominios d "
             "OUTER APPLY ("
-            "SELECT TOP 1 dc.correo FROM duenos_de_dominios_correos dc "
+            "SELECT dc.correo FROM duenos_de_dominios_correos dc "
             "WHERE dc.dueno_id = d.dueno_id "
-            "ORDER BY dc.dueno_correo_id"
+            "ORDER BY dc.dueno_correo_id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY"
             ") dco "
             "WHERE d.dueno_id = ?"
         )

@@ -122,16 +122,15 @@ def test_422_envelope_shape_differs_from_fastapi_default(client: httpx.Client) -
     assert r.status_code == 422
     body = r.json()
 
-    assert set(body.keys()) == RFC7807_KEYS
+    # Contrato actual: RFC 7807 + `errors` (lista legible por campo).
+    assert set(body.keys()) == RFC7807_KEYS | {"errors"}
     assert body["status"] == 422
     detail = body["detail"]
     assert isinstance(detail, str), "detail deberia ser string (RFC7807), no una lista/array"
-    # El contenido es JSON valido: una lista de objetos con loc/msg/type.
-    import json as _json
-
-    parsed = _json.loads(detail)
-    assert isinstance(parsed, list) and len(parsed) > 0
-    assert {"loc", "msg", "type"} <= set(parsed[0].keys())
+    assert detail.startswith("Revisa los datos")
+    errors = body["errors"]
+    assert isinstance(errors, list) and len(errors) > 0
+    assert {"field", "message"} <= set(errors[0].keys())
 
 
 def test_422_error_detail_is_useful_missing_field_named(client: httpx.Client) -> None:

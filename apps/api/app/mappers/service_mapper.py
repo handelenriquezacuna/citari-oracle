@@ -8,16 +8,23 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.sql_types import as_bool, to_decimal
+
 
 def map_service(row: dict[str, Any]) -> dict[str, Any]:
-    return {
+    result = {
         "service_id": row["servicio_id"],
         "name": row["nombre"],
         "description": row.get("descripcion"),
         "duration_minutes": row["duracion_minutos"],
-        "price": row.get("precio"),
-        "show_price": bool(row["mostrar_precio"]),
+        "price": to_decimal(row["precio"]) if row.get("precio") is not None else None,
+        "show_price": as_bool(row["mostrar_precio"]),
     }
+    if row.get("categoria_id") is not None:
+        result["category_id"] = row["categoria_id"]
+    if "categoria_nombre" in row:
+        result["category_name"] = row["categoria_nombre"]
+    return result
 
 
 def map_service_category(row: dict[str, Any]) -> dict[str, Any]:
@@ -33,5 +40,5 @@ def map_service_category(row: dict[str, Any]) -> dict[str, Any]:
         "category_id": row["categoria_id"],
         "name": row["nombre"],
         "description": row.get("descripcion"),
-        "is_active": bool(row["activo"]),
+        "is_active": as_bool(row["activo"]),
     }

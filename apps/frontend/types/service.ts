@@ -5,4 +5,6 @@ export type Service = {
   durationMinutes: number;
   price?: number;
   showPrice: boolean;
+  categoryId?: number;
+  categoryName?: string | null;
 };

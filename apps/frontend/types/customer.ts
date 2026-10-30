@@ -4,4 +4,6 @@ export type Customer = {
   lastName: string;
   email: string;
   phone: string;
+  lastName2?: string | null;
+  notes?: string | null;
 };

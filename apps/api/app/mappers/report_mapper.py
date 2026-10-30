@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.sql_types import as_bool, as_date, as_time
+
 
 def map_dashboard(row: dict[str, Any]) -> dict[str, Any]:
     """Row from vw_dashboard_dominio."""
@@ -22,14 +24,14 @@ def map_dashboard(row: dict[str, Any]) -> dict[str, Any]:
 
 
 def map_daily_agenda_item(row: dict[str, Any]) -> dict[str, Any]:
-    """Row from vw_agenda_diaria. `fecha_inicio`/`fecha_final` come back from
-    pyodbc as full `datetime.datetime` values (DATETIME2 columns) - `.time()`
+    """Row from vw_agenda_diaria. `fecha_inicio`/`fecha_final` come back as
+    full datetimes (DATETIME2/TIMESTAMP columns) - `as_time`
     narrows them to the DailyAgendaItemResponse.start_time/end_time (`time`)
     contract."""
     return {
-        "booking_date": row["fecha"],
-        "start_time": row["fecha_inicio"].time(),
-        "end_time": row["fecha_final"].time(),
+        "booking_date": as_date(row["fecha"]),
+        "start_time": as_time(row["fecha_inicio"]),
+        "end_time": as_time(row["fecha_final"]),
         "service_name": row["servicio_nombre"],
         "customer_name": row["cliente_nombre"],
         "location_name": row["localidad_nombre"],
@@ -54,10 +56,10 @@ def map_availability_status(row: dict[str, Any]) -> dict[str, Any]:
         "availability_block_id": row["bloque_id"],
         "location_id": row["localidad_id"],
         "location_name": row["localidad_nombre"],
-        "block_date": row["fecha_de_bloque"],
-        "start_time": row["fecha_inicio"].time(),
-        "end_time": row["fecha_final"].time(),
-        "is_active": bool(row["bloque_activo"]),
-        "is_reserved": bool(row["reservado"]),
+        "block_date": as_date(row["fecha_de_bloque"]),
+        "start_time": as_time(row["fecha_inicio"]),
+        "end_time": as_time(row["fecha_final"]),
+        "is_active": as_bool(row["bloque_activo"]),
+        "is_reserved": as_bool(row["reservado"]),
         "booking_id": row.get("reserva_id"),
     }

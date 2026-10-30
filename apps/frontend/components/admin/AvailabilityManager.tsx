@@ -12,6 +12,7 @@ import { ErrorBanner, ManagerHeader } from "@/components/admin/manager-ui";
 import { apiDelete, apiGet, apiPost, apiPut, isMockMode } from "@/lib/api";
 import { endpoints } from "@/lib/endpoints";
 import { apiList, errMessage } from "@/lib/resource";
+import { apiListAll, runPool } from "@/lib/owner/paginate";
 import type { AvailabilityBlock } from "@/types/availability";
 
 type Location = { locationId: number; name: string };
@@ -109,12 +110,16 @@ export function AvailabilityManager() {
       setBlocks([]);
       return;
     }
+    // Ignora respuestas de una sede anterior: al montar, locationId es el placeholder (1) y luego
+    // pasa a la sede real; sin esto la respuesta lenta de la sede vieja pisaba los turnos nuevos.
+    let active = true;
     setLoadingHours(true);
     Promise.all([
       apiGet<HoursApiRow[]>(`${endpoints.businessHours}?locationId=${locationId}`),
-      apiList<AvailabilityBlock>(`${endpoints.availabilityBlocks.list}?pageSize=100`)
+      apiListAll<AvailabilityBlock>(`${endpoints.availabilityBlocks.list}?locationId=${locationId}`)
     ])
       .then(([hours, allBlocks]) => {
+        if (!active) return;
         const byDow = new Map(hours.map((h) => [h.dayOfWeek, h]));
         setSchedule(
           WEEK.map(({ label, dow }) => {
@@ -128,10 +133,13 @@ export function AvailabilityManager() {
             };
           })
         );
-        setBlocks(allBlocks);
+        setBlocks(allBlocks.filter((b) => b.locationId == null || b.locationId === locationId));
       })
-      .catch((err) => setError(errMessage(err, "No se pudo cargar la configuracion.")))
-      .finally(() => setLoadingHours(false));
+      .catch((err) => active && setError(errMessage(err, "No se pudo cargar la configuracion.")))
+      .finally(() => active && setLoadingHours(false));
+    return () => {
+      active = false;
+    };
   }, [locationId]);
 
   function updateDay(dow: number, patch: Partial<DayRow>) {
@@ -145,6 +153,12 @@ export function AvailabilityManager() {
 
     if (isMockMode()) {
       setNotice("Modo demo: conecta la API para guardar y generar turnos reales.");
+      return;
+    }
+
+    const bad = schedule.find((d) => !d.isClosed && (!d.openTime || !d.closeTime || toMinutes(d.openTime) >= toMinutes(d.closeTime)));
+    if (bad) {
+      setError(`${bad.label}: la hora de apertura debe ser anterior a la de cierre.`);
       return;
     }
 
@@ -164,7 +178,7 @@ export function AvailabilityManager() {
       // 2) planear los turnos de la ventana, saltando lo que ya paso
       const now = new Date();
       const byDow = new Map(schedule.map((d) => [d.dow, d]));
-      const existing = new Set(blocks.map((b) => `${b.blockDate}T${trimTime(b.startTime)}`));
+      const existing = new Set(blocks.filter((b) => b.locationId == null || b.locationId === locationId).map((b) => `${b.blockDate}T${trimTime(b.startTime)}`));
       const plan: { blockDate: string; startTime: string; endTime: string }[] = [];
 
       for (let i = 0; i < windowDays; i++) {
@@ -191,7 +205,9 @@ export function AvailabilityManager() {
 
       setProgress({ done: 0, total: plan.length });
       const created: AvailabilityBlock[] = [];
-      for (const slot of plan) {
+      const reasons = new Map<string, number>();
+      let failed = 0;
+      await runPool(plan, 4, async (slot) => {
         try {
           const b = await apiPost<AvailabilityBlock>(endpoints.availabilityBlocks.list, {
             locationId,
@@ -200,14 +216,21 @@ export function AvailabilityManager() {
             endTime: slot.endTime
           });
           created.push(b);
-        } catch {
-          // un turno invalido/duplicado no aborta el lote
+        } catch (err) {
+          failed++;
+          const why = errMessage(err, "error de red");
+          reasons.set(why, (reasons.get(why) ?? 0) + 1);
         }
         setProgress((p) => (p ? { ...p, done: p.done + 1 } : p));
-      }
+      });
 
       setBlocks((cur) => [...cur, ...created]);
-      setNotice(`Horario guardado y ${created.length} turno(s) publicado(s).`);
+      if (failed > 0) {
+        const top = [...reasons.entries()].sort((a, b) => b[1] - a[1])[0][0];
+        setNotice(`Horario guardado. ${created.length} creados, ${failed} fallaron (${top}).`);
+      } else {
+        setNotice(`Horario guardado. ${created.length} creados, 0 fallaron.`);
+      }
     } catch (err) {
       setError(errMessage(err, "No se pudo guardar la disponibilidad."));
     } finally {
@@ -269,7 +292,7 @@ export function AvailabilityManager() {
         <CardContent className="space-y-5 p-5">
           <div className="max-w-xs space-y-2">
             <Label htmlFor="loc">Sede</Label>
-            <select id="loc" className={selectClass} value={locationId} onChange={(e) => setLocationId(Number(e.target.value))}>
+            <select id="loc" className={selectClass} value={locationId} onChange={(e) => { const next = Number(e.target.value); if (next === locationId) return; setBlocks([]); setLocationId(next); }}>
               {locations.map((l) => (
                 <option key={l.locationId} value={l.locationId}>{l.name}</option>
               ))}
@@ -353,9 +376,14 @@ export function AvailabilityManager() {
               Un solo paso: guarda tu horario y crea los turnos de los proximos{" "}
               <span className="font-medium text-foreground">{windowDays} dias</span> en los dias abiertos. Nunca se crean turnos en el pasado.
             </p>
+            {progress ? (
+              <div className="h-2 w-full max-w-xs overflow-hidden rounded-full bg-muted sm:order-first">
+                <div className="h-full bg-primary transition-all" style={{ width: `${Math.round((progress.done / progress.total) * 100)}%` }} />
+              </div>
+            ) : null}
             <Button onClick={saveAndGenerate} disabled={busy || loadingHours} size="lg">
               <Sparkles />
-              {busy ? (progress ? `Generando ${progress.done}/${progress.total}...` : "Guardando...") : "Guardar y generar turnos"}
+              {busy ? (progress ? `Generando ${progress.done} de ${progress.total}...` : "Guardando...") : "Guardar y generar turnos"}
             </Button>
           </div>
         </CardContent>

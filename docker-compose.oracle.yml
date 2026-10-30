@@ -1,0 +1,46 @@
+# Override: API contra Oracle Free local (contenedor) en vez de SQL Server.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.oracle.yml up --build api web oracle
+#
+# (el servicio del frontend se llama `web`; `db`/`db-init` de SQL Server no se
+# levantan porque no se nombran y `api` ya no depende de ellos.)
+# Los scripts de database/oracle/api-dev/init corren una sola vez, al crear el
+# volumen oracle_data. Para recargar desde cero: docker compose ... down -v.
+
+services:
+  oracle:
+    image: gvenzl/oracle-free:23-slim-faststart
+    container_name: oracle
+    environment:
+      ORACLE_PASSWORD: ${ORACLE_SYS_PASSWORD:-OracleDev#2026}
+      APP_USER: CITARI
+      APP_USER_PASSWORD: ${ORACLE_PASSWORD:-CitariDev#2026}
+    ports:
+      # Puerto del host para SQL Developer/DataGrip (11521 evita chocar con un Oracle local).
+      - "${ORACLE_HOST_PORT:-11521}:1521"
+    volumes:
+      - oracle_data:/opt/oracle/oradata
+      - ./database/oracle/api-dev/init:/container-entrypoint-initdb.d:ro
+      - ./database/oracle/api-dev:/opt/citari-dev:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    networks:
+      - citari_network
+
+  api:
+    environment:
+      DB_DIALECT: oracle
+      ORACLE_USER: CITARI
+      ORACLE_PASSWORD: ${ORACLE_PASSWORD:-CitariDev#2026}
+      ORACLE_DSN: oracle:1521/FREEPDB1
+      ORACLE_SCHEMA: CITARI
+    depends_on: !reset
+      oracle:
+        condition: service_healthy
+
+volumes:
+  oracle_data:

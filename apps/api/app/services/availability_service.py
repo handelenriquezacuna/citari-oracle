@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
-from app.errors import ConflictError, NotFoundError
+from app.db import utc_now
+from app.errors import BadRequestError, ConflictError, NotFoundError
 from app.repositories.availability_repository import AvailabilityRepository
 
 
@@ -15,6 +16,9 @@ class AvailabilityService:
         """Returns the new `bloque_id` (see
         AvailabilityRepository.create_block's WP6 correction note - the SP
         reports it via an OUTPUT param, not a result-set row)."""
+        start = datetime.combine(fields["block_date"], fields["start_time"])
+        if start <= utc_now():
+            raise BadRequestError("No se pueden crear turnos en el pasado.")
         return self._repo.create_block(**fields)
 
     def get(self, tenant_id: int, block_id: int) -> dict | None:
@@ -51,6 +55,21 @@ class AvailabilityService:
         self._repo.deactivate(tenant_id, block_id)
 
     def list_public(
-        self, slug: str, *, block_date: date | None = None, location_id: int | None = None
+        self,
+        slug: str,
+        *,
+        block_date: date | None = None,
+        location_id: int | None = None,
+        service_id: int | None = None,
     ) -> list[dict]:
-        return self._repo.list_public(slug, block_date=block_date, location_id=location_id)
+        min_duration = None
+        if service_id is not None:
+            min_duration = self._repo.get_service_duration(slug, service_id)
+            if min_duration is None:
+                return []
+        return self._repo.list_public(
+            slug,
+            block_date=block_date,
+            location_id=location_id,
+            min_duration_minutes=min_duration,
+        )

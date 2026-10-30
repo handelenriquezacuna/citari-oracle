@@ -1,0 +1,23 @@
+# Override: API contra Oracle Autonomous Database (OCI) usando wallet.
+#
+# 1) Descargue el wallet desde OCI y descomprimalo en ./.secrets/oracle-wallet/
+#    (tnsnames.ora, ewallet.pem, cwallet.sso...). .secrets/ esta en .gitignore.
+# 2) Defina en .env: ORACLE_USER, ORACLE_PASSWORD, ORACLE_DSN (alias del
+#    tnsnames.ora, p. ej. citaridb_medium) y ORACLE_WALLET_PASSWORD.
+# 3) docker compose -f docker-compose.yml -f docker-compose.adb.yml up --build api web
+#
+# No se levanta ninguna base local.
+
+services:
+  api:
+    environment:
+      DB_DIALECT: oracle
+      ORACLE_USER: ${ORACLE_USER:?defina ORACLE_USER en .env}
+      ORACLE_PASSWORD: ${ORACLE_PASSWORD:?defina ORACLE_PASSWORD en .env}
+      ORACLE_DSN: ${ORACLE_DSN:?defina ORACLE_DSN (alias del tnsnames.ora) en .env}
+      ORACLE_SCHEMA: ${ORACLE_SCHEMA:-CITARI}
+      ORACLE_WALLET_DIR: /app/wallet
+      ORACLE_WALLET_PASSWORD: ${ORACLE_WALLET_PASSWORD:-}
+    volumes:
+      - ./.secrets/oracle-wallet:/app/wallet:ro
+    depends_on: !reset []

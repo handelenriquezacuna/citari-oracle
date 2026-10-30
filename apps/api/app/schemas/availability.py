@@ -14,6 +14,7 @@ class AvailabilityBlockResponse(CamelModel):
     end_time: time
     is_reserved: bool | None = None
     location_id: int | None = None
+    location_name: str | None = None
 
 
 class AvailabilityBlockCreateRequest(CamelModel):

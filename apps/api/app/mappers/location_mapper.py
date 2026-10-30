@@ -13,6 +13,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.sql_types import as_bool
+
 
 def map_location(row: dict[str, Any]) -> dict[str, Any]:
     return {
@@ -23,6 +25,6 @@ def map_location(row: dict[str, Any]) -> dict[str, Any]:
         "distrito": row["distrito"],
         "codigo_postal": row["codigo_postal"],
         "phone": row.get("telefono"),
-        "is_main": bool(row["principal"]),
-        "is_active": bool(row["activo"]),
+        "is_main": as_bool(row["principal"]),
+        "is_active": as_bool(row["activo"]),
     }

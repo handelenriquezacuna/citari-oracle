@@ -3,7 +3,8 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Any
 
-from app.errors import InternalError, NotFoundError
+from app.db import utc_now
+from app.errors import BadRequestError, InternalError, NotFoundError
 from app.mappers.booking_mapper import translate_status_to_spanish
 from app.repositories.booking_repository import BookingRepository
 
@@ -17,6 +18,14 @@ def _split_last_name(last_name: str) -> tuple[str, str | None]:
     if len(parts) == 2:
         return parts[0], parts[1]
     return last_name, None
+
+
+def _resolve_last_names(last_name: str, last_name_2: str | None) -> tuple[str, str | None]:
+    """Explicit `last_name_2` wins (keeps `last_name` whole); otherwise the
+    legacy split on the first space."""
+    if last_name_2 is not None:
+        return last_name.strip(), (last_name_2.strip() or None)
+    return _split_last_name(last_name)
 
 
 class BookingService:
@@ -40,10 +49,12 @@ class BookingService:
         email: str | None = None,
         phone: str | None = None,
         customer_notes: str | None = None,
+        last_name_2: str | None = None,
     ) -> dict[str, Any]:
-        last_name_1, last_name_2 = (None, None)
+        self._ensure_block_not_past(tenant_id, availability_block_id)
+        last_name_1 = None
         if last_name is not None:
-            last_name_1, last_name_2 = _split_last_name(last_name)
+            last_name_1, last_name_2 = _resolve_last_names(last_name, last_name_2)
         booking_id = self._repo.create(
             tenant_id=tenant_id,
             service_id=service_id,
@@ -93,8 +104,14 @@ class BookingService:
         return self._require(tenant_id, booking_id)
 
     def reschedule(self, tenant_id: int, booking_id: int, *, availability_block_id: int) -> dict:
+        self._ensure_block_not_past(tenant_id, availability_block_id)
         self._repo.reschedule(tenant_id, booking_id, availability_block_id=availability_block_id)
         return self._require(tenant_id, booking_id)
+
+    def _ensure_block_not_past(self, tenant_id: int, block_id: int) -> None:
+        start = self._repo.get_block_start(tenant_id, block_id)
+        if isinstance(start, datetime) and start <= utc_now():
+            raise BadRequestError("El turno seleccionado ya pasó.")
 
     def _require(self, tenant_id: int, booking_id: int) -> dict[str, Any]:
         row = self._repo.get_by_id(tenant_id, booking_id)
@@ -115,8 +132,10 @@ class BookingService:
         email: str,
         phone: str,
         customer_notes: str | None,
+        last_name_2: str | None = None,
     ) -> dict[str, Any]:
-        last_name_1, last_name_2 = _split_last_name(last_name)
+        self._ensure_block_not_past(tenant_id, availability_block_id)
+        last_name_1, last_name_2 = _resolve_last_names(last_name, last_name_2)
         booking_id = self._repo.create_public_booking(
             tenant_id=tenant_id,
             service_id=service_id,
@@ -149,6 +168,7 @@ class BookingService:
         self, tracking_code: str, *, new_availability_block_id: int
     ) -> dict[str, Any]:
         row = self._require_active_tracking_row(tracking_code)
+        self._ensure_block_not_past(row["dominio_id"], new_availability_block_id)
         self._repo.reschedule(
             row["dominio_id"],
             row["reservacion_id"],

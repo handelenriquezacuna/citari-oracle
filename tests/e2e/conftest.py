@@ -24,17 +24,26 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 API_BASE = os.environ.get("E2E_API_BASE", "http://localhost:8000")
 API_V1 = f"{API_BASE}/api/v1"
 
-# Credenciales de seed documentadas en database/docos/PASSWORDS.md
+# Credenciales de seed documentadas en database/docs/PASSWORDS.md
 OWNER_PASSWORD = "bowner123"
 SUPERADMIN_PASSWORD = "Admin123"
 
 
 def _sqlserver_password() -> str:
+    # 1. Intenta variable de entorno SQLSERVER_PASSWORD
+    env_var = os.environ.get("SQLSERVER_PASSWORD")
+    if env_var:
+        return env_var
+
+    # 2. Intenta leer .env si existe
     env_file = REPO_ROOT / ".env"
-    for line in env_file.read_text().splitlines():
-        if line.startswith("SQLSERVER_PASSWORD="):
-            return line.split("=", 1)[1].strip()
-    raise RuntimeError("SQLSERVER_PASSWORD no encontrado en .env")
+    if env_file.exists():
+        for line in env_file.read_text().splitlines():
+            if line.startswith("SQLSERVER_PASSWORD="):
+                return line.split("=", 1)[1].strip()
+
+    # 3. Usa default documentado en docker-compose.yml
+    return "YourStrong!Passw0rd"
 
 
 def run_sql(query: str) -> str:

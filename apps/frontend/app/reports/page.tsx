@@ -33,7 +33,8 @@ const mockAvailability: AvailabilityStatus[] = [
 ];
 
 function todayIso() {
-  return new Date().toISOString().slice(0, 10);
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
 export default function ReportsPage() {
@@ -45,10 +46,10 @@ export default function ReportsPage() {
   );
 
   const kpis = [
-    { label: "Reservas totales", value: summary.totalBookings, helper: "acumuladas", icon: BarChart3 },
-    { label: "Clientes", value: summary.totalCustomers, helper: "con historial", icon: Users },
-    { label: "Servicios activos", value: summary.totalActiveServices, helper: "publicados", icon: CalendarClock },
-    { label: "Sedes activas", value: summary.totalActiveLocations, helper: "operando", icon: MapPin }
+    { label: "Reservas totales", value: (summary?.totalBookings ?? 0), helper: "acumuladas", icon: BarChart3 },
+    { label: "Clientes", value: (summary?.totalCustomers ?? 0), helper: "con historial", icon: Users },
+    { label: "Servicios activos", value: (summary?.totalActiveServices ?? 0), helper: "publicados", icon: CalendarClock },
+    { label: "Sedes activas", value: (summary?.totalActiveLocations ?? 0), helper: "operando", icon: MapPin }
   ];
 
   return (

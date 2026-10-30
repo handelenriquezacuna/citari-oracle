@@ -6,6 +6,8 @@ characters surviving untouched in the *data* (never in identifiers).
 
 from __future__ import annotations
 
+from datetime import date, time
+
 from app.mappers.availability_mapper import map_availability_block
 from app.mappers.booking_mapper import map_booking_detail
 from app.mappers.customer_mapper import map_customer
@@ -204,8 +206,8 @@ def test_map_booking_detail() -> None:
         "booking_id": 100,
         "customer_name": "María José Nuñez",
         "service_name": "Tinte y peinado",
-        "booking_date": "2026-07-20",
-        "start_time": "14:00:00",
+        "booking_date": date(2026, 7, 20),
+        "start_time": time(14, 0),
         "status": "confirmed",
         "tracking_code": "ABC123",
     }

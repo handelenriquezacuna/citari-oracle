@@ -18,6 +18,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from "@/components/ui/dropdown-menu";
+import { Pagination } from "@/components/ui/pagination";
 import { ErrorBanner, ManagerHeader } from "@/components/admin/manager-ui";
 import { apiDelete, apiPatch, apiPost, isMockMode } from "@/lib/api";
 import { endpoints } from "@/lib/endpoints";
@@ -44,7 +45,7 @@ const emptyForm = { name: "", provincia: "", canton: "", distrito: "", codigoPos
 type LocationForm = typeof emptyForm;
 
 export function LocationsManager() {
-  const { items: locations, setItems: setLocations, loading, error, setError, reload } = useResource<Location>(
+  const { items: locations, setItems: setLocations, loading, error, setError, reload, page, setPage, total, totalPages } = useResource<Location>(
     endpoints.locations.list,
     initialLocations
   );
@@ -211,6 +212,7 @@ export function LocationsManager() {
               )}
             </TableBody>
           </Table>
+          {!loading && total > 0 ? <Pagination page={page} totalPages={totalPages} total={total} onPageChange={setPage} /> : null}
         </CardContent>
       </Card>
 

@@ -2,15 +2,13 @@ from __future__ import annotations
 
 from typing import Any
 
-import pyodbc
-
-from app.db import query_view
+from app.db import DbConnection, query_view
 
 
 class SuperadminRepository:
     """superadmins."""
 
-    def __init__(self, conn: pyodbc.Connection) -> None:
+    def __init__(self, conn: DbConnection) -> None:
         self._conn = conn
 
     def get_by_email(self, email: str) -> dict[str, Any] | None:
@@ -27,7 +25,7 @@ class SuperadminRepository:
         sql = (
             "SELECT s.*, sc.correo AS correo FROM superadmins s "
             "JOIN superadmins_correos sc ON sc.superadmin_id = s.superadmin_id "
-            "AND sc.correo = ?"
+            "AND LOWER(sc.correo) = LOWER(?)"
         )
         rows = query_view(self._conn, sql, [email], label="superadmins")
         return rows[0] if rows else None
@@ -44,9 +42,9 @@ class SuperadminRepository:
             "SELECT s.*, sco.correo AS correo "
             "FROM superadmins s "
             "OUTER APPLY ("
-            "SELECT TOP 1 sc.correo FROM superadmins_correos sc "
+            "SELECT sc.correo FROM superadmins_correos sc "
             "WHERE sc.superadmin_id = s.superadmin_id "
-            "ORDER BY sc.superadmin_correo_id"
+            "ORDER BY sc.superadmin_correo_id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY"
             ") sco "
             "WHERE s.superadmin_id = ?"
         )

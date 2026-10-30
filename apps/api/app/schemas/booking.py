@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 from datetime import date, time
-from typing import Literal
+from typing import Annotated, Literal
+
+from pydantic import EmailStr, Field
 
 from app.schemas.common import CamelModel
+
+PHONE_PATTERN = r"^[0-9+()\-\s]{7,20}$"
 
 BookingStatus = Literal["pending", "confirmed", "cancelled", "completed", "rescheduled"]
 
@@ -30,6 +34,10 @@ class BookingDetailResponse(BookingResponse):
     end_time: time | None = None
     location_name: str | None = None
     customer_notes: str | None = None
+    notes: str | None = None
+    tenant_slug: str | None = None
+    service_id: int | None = None
+    location_id: int | None = None
 
 
 class BookingCustomerContact(CamelModel):
@@ -41,8 +49,9 @@ class BookingCustomerContact(CamelModel):
 
     first_name: str
     last_name: str
-    email: str
-    phone: str
+    last_name_2: str | None = None
+    email: EmailStr
+    phone: Annotated[str, Field(pattern=PHONE_PATTERN)]
 
 
 class BookingCreateRequest(CamelModel):

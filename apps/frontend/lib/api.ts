@@ -20,14 +20,24 @@ export function isMockMode() {
  * (application/problem+json) envelope the API returns on failures:
  * { type, title, status, detail, traceId }.
  */
+export type FieldError = { field: string; message: string };
+
 export class ApiError extends Error {
   status: number;
   title: string;
   detail: string;
   type: string;
   traceId?: string;
+  errors: FieldError[];
 
-  constructor(status: number, title: string, detail: string, type = "about:blank", traceId?: string) {
+  constructor(
+    status: number,
+    title: string,
+    detail: string,
+    type = "about:blank",
+    traceId?: string,
+    errors: FieldError[] = []
+  ) {
     super(detail || title);
     this.name = "ApiError";
     this.status = status;
@@ -35,6 +45,7 @@ export class ApiError extends Error {
     this.detail = detail;
     this.type = type;
     this.traceId = traceId;
+    this.errors = errors;
   }
 }
 
@@ -53,8 +64,17 @@ export function clearAuthToken(): void {
   window.localStorage.removeItem(TOKEN_STORAGE_KEY);
 }
 
-function isProblemDetail(value: unknown): value is { type?: string; title?: string; status?: number; detail?: string; traceId?: string } {
+function isProblemDetail(value: unknown): value is { type?: string; title?: string; status?: number; detail?: string; traceId?: string; errors?: FieldError[] } {
   return typeof value === "object" && value !== null && "status" in value;
+}
+
+/** Limpia la sesion y manda a login con aviso "Tu sesion expiro". */
+function handleSessionExpired(): void {
+  clearAuthToken();
+  if (typeof window === "undefined") return;
+  const loginPath = window.location.pathname.startsWith("/admin") ? "/admin/login" : "/login";
+  if (window.location.pathname === loginPath) return;
+  window.location.assign(`${loginPath}?expired=1`);
 }
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -81,7 +101,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   if (response.status === 401) {
     // Token invalido o expirado: lo limpiamos para que la sesion se rehidrate
     // como no autenticado (las guardas de ruta redirigen a login).
-    clearAuthToken();
+    // Solo si habia sesion (un 401 en /auth/login es credencial incorrecta).
+    if (token) handleSessionExpired();
   }
 
   if (response.status === 204) {
@@ -103,7 +124,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
         data.title ?? response.statusText ?? "Error",
         data.detail ?? "",
         data.type ?? "about:blank",
-        data.traceId
+        data.traceId,
+        Array.isArray(data.errors) ? data.errors : []
       );
     }
     throw new ApiError(response.status, response.statusText || "Error", rawText || "Request failed");

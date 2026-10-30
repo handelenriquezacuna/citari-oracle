@@ -30,7 +30,7 @@ router = APIRouter(prefix="/public", tags=["public"])
 
 
 def _require_active_tenant(db: DbConnection, slug: str) -> dict:
-    """Shared by GET /public/{slug} and POST /public/{slug}/bookings: both
+    """Shared by every /public/{slug}* endpoint:
     must 404 (not the SP's native 400) when the slug doesn't exist or the
     tenant isn't active, per the WP6 brief."""
     tenant = TenantService(TenantRepository(db)).get_public_tenant(slug)
@@ -47,6 +47,7 @@ def get_public_tenant(slug: str, db: DbConnection) -> TenantResponse:
 
 @router.get("/{slug}/services", response_model=list[ServiceResponse])
 def get_public_services(slug: str, db: DbConnection) -> list[ServiceResponse]:
+    _require_active_tenant(db, slug)
     rows = ServiceService(ServiceRepository(db)).list_public(slug)
     return [ServiceResponse(**map_service(row)) for row in rows]
 
@@ -57,9 +58,11 @@ def get_public_availability(
     db: DbConnection,
     block_date: Annotated[date | None, Query(alias="date")] = None,
     location_id: Annotated[int | None, Query(alias="locationId")] = None,
+    service_id: Annotated[int | None, Query(alias="serviceId")] = None,
 ) -> list[AvailabilityBlockResponse]:
+    _require_active_tenant(db, slug)
     rows = AvailabilityService(AvailabilityRepository(db)).list_public(
-        slug, block_date=block_date, location_id=location_id
+        slug, block_date=block_date, location_id=location_id, service_id=service_id
     )
     return [AvailabilityBlockResponse(**map_availability_block(row)) for row in rows]
 
@@ -76,6 +79,7 @@ def create_public_booking(
         availability_block_id=payload.availability_block_id,
         first_name=payload.customer.first_name,
         last_name=payload.customer.last_name,
+        last_name_2=payload.customer.last_name_2,
         email=payload.customer.email,
         phone=payload.customer.phone,
         customer_notes=payload.customer_notes,

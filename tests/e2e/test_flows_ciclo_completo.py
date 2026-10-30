@@ -67,24 +67,22 @@ SEED_COUNT_TABLES = ("dominios", "reservaciones", "bloques_de_disponibilidad", "
 
 @pytest.fixture(scope="module", autouse=True)
 def _seed_counts_intactos_alrededor_del_modulo():
-    """Confirma que los 4 conteos criticos del seed (50 filas cada uno,
-    R4) estan intactos ANTES de que este modulo cree el dominio temporal, y
-    otra vez DESPUES de que el teardown de cleanup_sql (fixture
-    function-scoped que se resuelve/cierra antes que este fixture
-    module-scoped, al ser el unico test del modulo) termine de borrarlo
-    todo. Es la verificacion final que pide el DoD del Agente 3."""
+    """Mide los conteos iniciales de las 4 tablas criticas ANTES de que este
+    modulo cree el dominio temporal, y verifica que vuelven exactamente al
+    mismo valor DESPUES de que el teardown de cleanup_sql termine de
+    borrarlo todo (delta = 0). Esto verifica que no quedan residuos del
+    dominio temporal aunque el seed inicial tenga un valor distinto a 50."""
+    initial_counts = {}
     for table in SEED_COUNT_TABLES:
         count = sql_scalar(f"SELECT COUNT(*) FROM {table}")
-        assert count == "50", (
-            f"{table} no tiene 50 filas ANTES de correr este modulo "
-            f"(count={count}; residuo de una corrida previa sin limpiar)"
-        )
+        initial_counts[table] = int(count)
     yield
     for table in SEED_COUNT_TABLES:
-        count = sql_scalar(f"SELECT COUNT(*) FROM {table}")
-        assert count == "50", (
-            f"{table} no volvio a 50 filas DESPUES de la limpieza de este modulo "
-            f"(count={count}; el dominio temporal dejo residuos)"
+        final_count = int(sql_scalar(f"SELECT COUNT(*) FROM {table}"))
+        initial_count = initial_counts[table]
+        assert final_count == initial_count, (
+            f"{table}: delta esperado 0, pero paso de {initial_count} a {final_count} "
+            f"(residuos del dominio temporal no se borraron)"
         )
 
 

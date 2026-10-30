@@ -5,4 +5,5 @@ export type AvailabilityBlock = {
   endTime: string;
   isReserved?: boolean;
   locationId?: number;
+  locationName?: string | null;
 };
