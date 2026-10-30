@@ -31,7 +31,8 @@ test('01 - el dueno configura su negocio y publica turnos', async ({ page }) => 
     await expect(page.getByRole('heading', { name: 'Disponibilidad', level: 2 })).toBeVisible();
     await expect(page.getByRole('button', { name: /Guardar y generar turnos/ })).toBeEnabled();
     await page.getByLabel('Sede').selectOption({ label: ctx.location.name });
-    await expect(page.getByText(/turno\(s\) proximos/)).toBeVisible();
+    // espera a que carguen los turnos de la sede (el contador existe tambien con 0)
+    await expect(page.getByText(/^[1-9]\d* turno\(s\) proximos/)).toBeVisible();
   });
 
   await test.step('Ve listado cada turno publicado en su dia', async () => {

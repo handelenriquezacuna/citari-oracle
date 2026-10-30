@@ -51,7 +51,7 @@ export async function reachCustomerStep(page: Page, slug: string, serviceName: s
 
 export async function fillCustomer(page: Page, c: { firstName: string; lastName: string; email: string; phone: string }) {
   await page.getByLabel('Nombre', { exact: true }).fill(c.firstName);
-  await page.getByLabel('Apellido').fill(c.lastName);
+  await page.getByLabel('Apellido', { exact: true }).fill(c.lastName);
   await page.getByLabel('Correo electronico').fill(c.email);
   await page.getByLabel('Telefono').fill(c.phone);
 }
