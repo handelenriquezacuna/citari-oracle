@@ -46,7 +46,9 @@ Busca `TABLE ACCESS FULL` donde esperabas un índice, ordenamientos que se podr�
 
 Para cada consulta lenta, muestra **antes y después** con el mismo método: plan de ejecución y una medida (tiempo o lecturas lógicas). Acciones típicas: crear o ajustar un índice, reescribir la consulta, recolectar estadísticas (`DBMS_STATS.GATHER_TABLE_STATS`). Si un cambio no mejora nada, dilo: también es un resultado válido.
 
-Cuidado con duplicar índices: el Avance 1 ya cubrió las 31 llaves foráneas (30 índices) y 3 índices de consulta. Revisa `USER_IND_COLUMNS` antes de crear otro.
+Cuidado con duplicar índices: el Avance 1 (sección 5.2) ya cubrió las 31 llaves foráneas y creó 30 índices en total (27 de llaves foráneas y 3 de consulta). Revisa `USER_IND_COLUMNS` antes de crear otro.
+
+**No repitas la consulta de agenda diaria**: el Avance 1 (sección 5.3) ya mostró su plan antes y después de `ix_reserv_dominio_fecha`. Elige otras consultas (por ejemplo `v_detalle_reservaciones` o `v_estado_disponibilidad`) para la entrega final.
 
 ## Paso 4: herramientas
 
