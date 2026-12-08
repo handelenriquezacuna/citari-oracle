@@ -230,3 +230,120 @@ Help: https://docs.oracle.com/error-help/db/ora-01722/
 ____________________ 
                 5050 
 ```
+
+## P2-COMPLETO.sql (ADMIN), ejecución final de verificación
+
+Segunda ejecución sobre la base ya configurada: confirma que el script es re-ejecutable (0 filas insertadas, llave sin cambios) y deja la salida lista para el informe. Los dos errores ORA-28219 y ORA-28003 son los esperados de la prueba 5.
+
+```
+[proyectoufi] P2-COMPLETO.sql como ADMIN (2026-12-08T22:23:10Z)
+PL/SQL procedure successfully completed.
+PL/SQL procedure successfully completed.
+PL/SQL procedure successfully completed.
+Package CITARI_SEC.PKG_CIFRADO compiled
+Package Body CITARI_SEC.PKG_CIFRADO compiled
+Grant succeeded.
+OBJECT_NAME    OBJECT_TYPE     STATUS    
+______________ _______________ _________ 
+PK_LLAVES      INDEX           VALID     
+PKG_CIFRADO    PACKAGE         VALID     
+PKG_CIFRADO    PACKAGE BODY    VALID     
+LLAVES         TABLE           VALID     
+USERNAME      ACCOUNT_STATUS    AUTHENTICATION_TYPE    
+_____________ _________________ ______________________ 
+CITARI_SEC    OPEN              NONE                   
+   LLAVES_REGISTRADAS    BYTES_DE_LLAVE 
+_____________________ _________________ 
+                    1                32 
+Session altered.
+PL/SQL procedure successfully completed.
+0 rows inserted.
+Commit complete.
+Function FN_DESCIFRAR_SENSIBLE compiled
+View V_CLIENTES_SENSIBLES_DESCIFRADO created.
+   FILAS_CIFRADAS 
+_________________ 
+             5050 
+Session altered.
+OK: grants otorgados a ROL_SUPERADMIN.
+PL/SQL procedure successfully completed.
+GRANTEE           TABLE_NAME                         PRIVILEGE    
+_________________ __________________________________ ____________ 
+CITARI            PKG_CIFRADO                        EXECUTE      
+ROL_SUPERADMIN    PKG_CIFRADO                        EXECUTE      
+ROL_SUPERADMIN    V_CLIENTES_SENSIBLES_DESCIFRADO    SELECT       
+PL/SQL procedure successfully completed.
+OBJECT_NAME           COLUMN_NAME    FUNCTION_TYPE       
+_____________________ ______________ ___________________ 
+CLIENTES_CORREOS      CORREO         REGEXP REDACTION    
+CLIENTES_TELEFONOS    TELEFONO       REGEXP REDACTION    
+OBJECT_NAME           POLICY_NAME               ENABLE    EXPRESSION                                                 
+_____________________ _________________________ _________ __________________________________________________________ 
+CLIENTES_CORREOS      RED_CLIENTES_CORREOS      YES       SYS_CONTEXT('SYS_SESSION_ROLES','ROL_AUDITOR') = 'TRUE'    
+CLIENTES_TELEFONOS    RED_CLIENTES_TELEFONOS    YES       SYS_CONTEXT('SYS_SESSION_ROLES','ROL_AUDITOR') = 'TRUE'    
+TABLESPACE_NAME    ENCRYPTED    
+__________________ ____________ 
+DATA               YES          
+DBFS_DATA          YES          
+SAMPLESCHEMA       NO           
+SYSAUX             YES          
+SYSTEM             YES          
+TEMP               YES          
+UNDO_2259D         YES          
+UNDO_C537E         YES          
+8 rows selected. 
+   TS# ENCRYPTIONALG    ENCRYPTEDTS    
+______ ________________ ______________ 
+     0 AES256           YES            
+     1 AES256           YES            
+     4 AES256           YES            
+     5 AES256           YES            
+     6 AES256           YES            
+     9 AES256           YES            
+    10 AES256           YES            
+7 rows selected. 
+PROTOCOLO    AUTENTICACION    
+____________ ________________ 
+tcps         PASSWORD         
+TABLA                 PREFIJO       LARGO    FILAS 
+_____________________ __________ ________ ________ 
+superadmins           $2b$             60       50 
+duenos_de_dominios    $2b$             60       50 
+USERNAME      AUTHENTICATION_TYPE    
+_____________ ______________________ 
+CITARI_SEC    NONE                   
+GRANTEE           TABLE_NAME     PRIVILEGE    
+_________________ ______________ ____________ 
+CITARI            PKG_CIFRADO    EXECUTE      
+ROL_SUPERADMIN    PKG_CIFRADO    EXECUTE      
+no rows selected
+PROFILE                  RESOURCE_NAME            LIMIT    
+________________________ ________________________ ________ 
+PERFIL_ADMINISTRATIVO    FAILED_LOGIN_ATTEMPTS    3        
+PERFIL_ADMINISTRATIVO    PASSWORD_LOCK_TIME       1        
+PERFIL_OPERATIVO         FAILED_LOGIN_ATTEMPTS    3        
+PERFIL_OPERATIVO         PASSWORD_LOCK_TIME       1        
+Error starting at line : 279 File @ /s/P2-COMPLETO.sql
+In command -
+CREATE USER usr_prueba_p2 IDENTIFIED BY "debil" PROFILE perfil_administrativo
+Error report -
+ORA-28219: password verification failed for mandatory profile
+ORA-20000: password length less than 8 bytes
+Help: https://docs.oracle.com/error-help/db/ora-28219/
+Error starting at line : 281 File @ /s/P2-COMPLETO.sql
+In command -
+CREATE USER usr_prueba_p2 IDENTIFIED BY "Abcdefghij12" PROFILE perfil_administrativo
+Error report -
+ORA-28003: password verification for the specified password failed
+ORA-20000: password must contain 2 or more uppercase characters
+Help: https://docs.oracle.com/error-help/db/ora-28003/
+   USR_PRUEBA_P2_EXISTE 
+_______________________ 
+                      0 
+PL/SQL procedure successfully completed.
+USERNAME          PROFILE                  ACCOUNT_STATUS    
+_________________ ________________________ _________________ 
+USR_AUDITOR       PERFIL_ADMINISTRATIVO    OPEN              
+USR_DUENO         PERFIL_OPERATIVO         OPEN              
+USR_SUPERADMIN    PERFIL_ADMINISTRATIVO    OPEN              
+```
