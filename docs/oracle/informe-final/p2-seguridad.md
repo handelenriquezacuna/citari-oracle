@@ -33,13 +33,13 @@ La llave de 256 bits se genera con `DBMS_CRYPTO.RANDOMBYTES` dentro de la base y
 
 | Prueba | Esperado | Obtenido |
 |---|---|---|
-| 1. SELECT directo sobre la columna cifrada | Ilegible | <!-- PENDIENTE PROYECTOUFI --> RAW hexadecimal; como texto, bytes basura |
-| 2. Descifrar con la función | Dato original | <!-- PENDIENTE PROYECTOUFI: cifra real --> 5 050 filas cifradas; en desarrollo, todas coinciden; IV distinto en cada cifrado |
+| 1. SELECT directo sobre la columna cifrada | Ilegible | RAW hexadecimal; como texto, bytes basura |
+| 2. Descifrar con la función | Dato original | 5 050 de 5 050 coinciden; IV distinto en cada cifrado |
 | 3. `USR_AUDITOR` no descifra ni lee en claro | Sin acceso al claro | <!-- PENDIENTE PROYECTOUFI --> Correo y teléfono redactados; tabla cifrada, vista y llave ORA-00942; paquete ORA-00904 |
 | 4. Tres contraseñas incorrectas bloquean la cuenta | Bloqueo | Probado en el Avance 1; perfiles con `FAILED_LOGIN_ATTEMPTS = 3` |
 | 5. Contraseña débil | Rechazo | `"debil"`: ORA-28219 (perfil obligatorio de ADB); `"Abcdefghij12"`: ORA-28003 de `ORA12C_STRONG_VERIFY_FUNCTION` ("2 or more uppercase characters"); se probó con un usuario desechable que no llegó a crearse |
 | 6. Usuario sin permiso | ORA-01031 | <!-- PENDIENTE PROYECTOUFI --> ORA-01031 en `CREATE TABLE`/`CREATE USER` y en escritura con solo SELECT |
-| 7. Inyección SQL | Se trata como dato | <!-- PENDIENTE PROYECTOUFI --> Con `x' OR '1'='1` concatenado se devuelven todas las filas; con variable de enlace, 0. `'); DROP TABLE ...` se busca como texto literal; en un valor numérico, ORA-01722 |
+| 7. Inyección SQL | Se trata como dato | Con `x' OR '1'='1` concatenado se devuelven las 5 050 filas; con variable de enlace, 0. `'); DROP TABLE ...` se busca como texto literal; en un valor numérico, ORA-01722 |
 
 Un resultado difiere de lo anticipado y se informa tal como ocurrió. En la prueba 5, ADB aplica primero su perfil obligatorio, por lo que una contraseña muy corta falla con ORA-28219 antes de llegar a la función del perfil; para demostrar ORA-28003 se usó una contraseña de 12 caracteres sin complejidad suficiente. Para no tocar la contraseña de ningún usuario real, la prueba intenta crear un usuario desechable con el perfil del proyecto. En la prueba 7 se ejecuta la misma entrada maliciosa de dos formas: concatenada al texto SQL, cambia la lógica de la consulta, y como variable de enlace, que es como el proyecto pasa los parámetros, se trata solo como un valor.
 

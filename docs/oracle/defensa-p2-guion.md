@@ -1,5 +1,7 @@
 # Guion de defensa P2: seguridad y cifrado (3 a 5 minutos)
 
+Script que acompaña este guion: `database/oracle/defensa/P2-HISTORIA.sql` (partes A, B y C, una por conexión). Antes, aplicar `database/oracle/03-seguridad/P2-COMPLETO.sql` como ADMIN.
+
 Base: PROYECTOUFI. Herramienta: SQL Developer con el wallet del grupo. Ten abiertas tres conexiones: ADMIN, USR_AUDITOR y USR_SUPERADMIN.
 `PERFIL_ADMINISTRATIVO` permite 1 sesión por usuario: nadie más debe estar conectado con esos usuarios durante la demo.
 

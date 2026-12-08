@@ -11,13 +11,13 @@ La evidencia anterior, tomada en la base de desarrollo `citarioracle` (23ai), es
 | — | Cifrado en reposo (TDE) y en tránsito | Activo | 7 tablespaces con AES256 (solo `SAMPLESCHEMA` sin cifrar, no tiene datos de Citari); sesión `tcps` | 032a |
 | — | Contraseñas de la app | Hash, no reversible | 50 + 50 filas con prefijo `$2b$` y 60 caracteres (bcrypt) | 032a |
 | — | Aislamiento de la llave | Solo CITARI y ROL_SUPERADMIN ejecutan el paquete; nadie lee la tabla | `CITARI_SEC` con autenticación `NONE`; `ROL_AUDITOR` sin ningún privilegio sobre los objetos de cifrado | 032a |
-| 1 | SELECT directo sobre la columna cifrada | Ilegible | Pendiente de sesión CITARI | 032b |
-| 2 | Descifrar con la función | Dato original | Pendiente de sesión CITARI (5 050 filas cifradas) | 032b |
+| 1 | SELECT directo sobre la columna cifrada | Ilegible | RAW hexadecimal; convertido a texto, bytes basura | P2-HISTORIA (acto 3) |
+| 2 | Descifrar con la función | Dato original | 5 050 de 5 050 coinciden con `ID-<cliente_id>`; IV distinto en cada cifrado | P2-HISTORIA (acto 3) |
 | 3 | `USR_AUDITOR` no descifra y ve correo y teléfono redactados | Sin claro | Pendiente de sesión USR_AUDITOR | 032c |
 | 4 | Tres contraseñas incorrectas bloquean la cuenta | Bloqueo | Perfiles con `FAILED_LOGIN_ATTEMPTS = 3` y `PASSWORD_LOCK_TIME = 1`; probado en el Avance 1 | 032a |
 | 5 | Contraseña débil | Rechazo | `"debil"`: ORA-28219 (perfil obligatorio de ADB, menos de 8 bytes). `"Abcdefghij12"`: ORA-28003 de `ORA12C_STRONG_VERIFY_FUNCTION`. Se usó un usuario desechable que no llegó a crearse; los usuarios reales siguen `OPEN` | 032a |
 | 6 | Usuario sin permiso | ORA-01031 | Pendiente de sesión USR_AUDITOR | 032c |
-| 7 | Inyección SQL | Se trata como dato | Pendiente de sesión CITARI | 032b |
+| 7 | Inyección SQL | Se trata como dato | `x' OR '1'='1` concatenado: 5 050 filas; como variable de enlace: 0. En un valor numérico: ORA-01722. `clientes` sigue con 5 050 | P2-HISTORIA (acto 7) |
 
 ## Aplicación (ADMIN): 031, 031b, 031c y 033
 
@@ -148,4 +148,85 @@ _________________ ________________________ _________________
 USR_AUDITOR       PERFIL_ADMINISTRATIVO    OPEN              
 USR_DUENO         PERFIL_OPERATIVO         OPEN              
 USR_SUPERADMIN    PERFIL_ADMINISTRATIVO    OPEN              
+```
+
+## P2-HISTORIA.sql, parte A (ADMIN)
+
+```
+TABLESPACE_NAME    ENCRYPTED    
+__________________ ____________ 
+DATA               YES          
+DBFS_DATA          YES          
+SAMPLESCHEMA       NO           
+SYSAUX             YES          
+SYSTEM             YES          
+TEMP               YES          
+UNDO_2259D         YES          
+UNDO_C537E         YES          
+PROTOCOLO    
+____________ 
+tcps         
+PREFIJO       LARGO    FILAS 
+__________ ________ ________ 
+$2b$             60       50 
+   CLIENTE_ID DOCUMENTO_IDENTIDAD_CIFRADO                                         
+_____________ ___________________________________________________________________ 
+            1 59C2C9B9FACCD5318F27931D8FB299CB4323D23F51C90C8B0E792FAC1D14F1D5    
+            2 0B3B9EE0812770604922AAE5E6DF0C16EE4E073C07EB7DF4F7F3880AF047FCC7    
+            3 FD1854622A38FBEEC668E4276B2AECDC08D308BC9343F4768C685995DE382775    
+   CLIENTE_ID COMO_TEXTO    
+_____________ _____________ 
+            1 C#�Q��y/�     
+            2 �<���         
+IV                             
+______________________________ 
+IV distinto en cada cifrado    
+   TOTAL    COINCIDEN 
+________ ____________ 
+    5050         5050 
+USERNAME      AUTHENTICATION_TYPE    
+_____________ ______________________ 
+CITARI_SEC    NONE                   
+   LLAVES    BYTES 
+_________ ________ 
+        1       32 
+GRANTEE           TABLE_NAME                         PRIVILEGE    
+_________________ __________________________________ ____________ 
+CITARI            PKG_CIFRADO                        EXECUTE      
+ROL_SUPERADMIN    PKG_CIFRADO                        EXECUTE      
+ROL_SUPERADMIN    V_CLIENTES_SENSIBLES_DESCIFRADO    SELECT       
+Error starting at line : 64 File @ /s/historia-a.sql
+In command -
+CREATE USER usr_demo_p2 IDENTIFIED BY "debil" PROFILE perfil_administrativo
+Error report -
+ORA-28219: password verification failed for mandatory profile
+ORA-20000: password length less than 8 bytes
+Help: https://docs.oracle.com/error-help/db/ora-28219/
+Error starting at line : 65 File @ /s/historia-a.sql
+In command -
+CREATE USER usr_demo_p2 IDENTIFIED BY "Abcdefghij12" PROFILE perfil_administrativo
+Error report -
+ORA-28003: password verification for the specified password failed
+ORA-20000: password must contain 2 or more uppercase characters
+Help: https://docs.oracle.com/error-help/db/ora-28003/
+   USR_DEMO_P2_EXISTE 
+_____________________ 
+                    0 
+OBJECT_NAME           POLICY_NAME               ENABLE    EXPRESSION                                                 
+_____________________ _________________________ _________ __________________________________________________________ 
+CLIENTES_CORREOS      RED_CLIENTES_CORREOS      YES       SYS_CONTEXT('SYS_SESSION_ROLES','ROL_AUDITOR') = 'TRUE'    
+CLIENTES_TELEFONOS    RED_CLIENTES_TELEFONOS    YES       SYS_CONTEXT('SYS_SESSION_ROLES','ROL_AUDITOR') = 'TRUE'    
+Entrada: x' OR '1'='1
+Concatenada al SQL (vulnerable): 5050 filas  <- devuelve todo
+Variable de enlace (la que usamos): 0 filas  <- busca el texto literal
+Error starting at line : 87 File @ /s/historia-a.sql
+In command -
+SELECT COUNT(*) FROM citari.clientes WHERE cliente_id = TO_NUMBER('1 OR 1=1; DROP TABLE clientes')
+Error at Command Line : 87 Column : 67 File @ /s/historia-a.sql
+Error report -
+SQL Error: ORA-01722: invalid number
+Help: https://docs.oracle.com/error-help/db/ora-01722/
+   CLIENTES_INTACTOS 
+____________________ 
+                5050 
 ```
