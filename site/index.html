@@ -13,10 +13,12 @@
 <a href="#arquitectura">2. Arquitectura</a>
 <a href="#docker">3. Infraestructura Docker</a>
 <a href="#bd">4. Base de datos</a>
-<a href="#procedimiento">5. Procedimiento</a>
-<a href="#requisitos">6. Requisitos del curso</a>
-<a href="#multiagente">7. Multi-agente y tokens</a>
-<a href="#testing">8. Testing</a>
+<a href="#entrega-final">5. Entrega final</a>
+<a href="#defensa">6. Defensa</a>
+<a href="#procedimiento">7. Procedimiento</a>
+<a href="#requisitos">8. Requisitos del curso</a>
+<a href="#multiagente">9. Multi-agente y tokens</a>
+<a href="#testing">10. Testing</a>
 </nav>
 <main>
 
@@ -80,6 +82,9 @@
 <tr><td><code>make adb-check</code></td><td>Conteos por tabla y objetos inválidos</td></tr>
 <tr><td><code>make adb-up</code></td><td>Levanta api y web con ambos compose y espera <code>/ready</code></td></tr>
 <tr><td><code>make adb-down</code></td><td>Baja api y web</td></tr>
+<tr><td><code>make adb-sql AS=&lt;usuario&gt; FILE=&lt;ruta&gt;</code></td><td>Corre cualquier script de <code>database/oracle/</code> con SQLcl como ADMIN, CITARI o un USR_*</td></tr>
+<tr><td><code>make adb-entrega-final CONFIRMAR=si</code></td><td>Reconstruye desde cero la base de la entrega: esquema, 1.500 filas, P1 a P4, recompilación, respaldo y restauración (17 pasos)</td></tr>
+<tr><td><code>make adb-pruebas-final</code></td><td>Corre las pruebas por usuario de P1 y P2 (permisos, auditoría, cifrado, redacción)</td></tr>
 <tr><td><code>make test-e2e</code></td><td>pytest caja negra contra la API (tests/e2e)</td></tr>
 <tr><td><code>cd tests/ui-e2e &amp;&amp; npx playwright test</code></td><td>Specs Playwright del user journey</td></tr>
 </table>
@@ -102,8 +107,9 @@
 <h3>Objetos PL/SQL</h3>
 <table>
 <tr><th>Tipo</th><th>Cantidad</th><th>Archivo</th></tr>
-<tr><td>Funciones</td><td>6</td><td>03-funciones.sql</td></tr>
-<tr><td>Vistas</td><td>7</td><td>04-vistas.sql</td></tr>
+<tr><td>Funciones</td><td>7</td><td>03-funciones.sql (+1 de descifrado en 03-seguridad)</td></tr>
+<tr><td>Vistas</td><td>10</td><td>04-vistas.sql (+1 de descifrado y 2 PERF_ de P3)</td></tr>
+<tr><td>Vistas materializadas</td><td>2</td><td>05-respaldos-mv/051</td></tr>
 <tr><td>Procedimientos almacenados</td><td>13</td><td>05-procedimientos.sql</td></tr>
 <tr><td>Triggers (tracking, auditoría, liberar bloques)</td><td>7</td><td>06-triggers.sql</td></tr>
 </table>
@@ -117,8 +123,78 @@
 </ul>
 </section>
 
+<section id="entrega-final">
+<h2>5. Entrega final: seguridad y operación de la base</h2>
+<p>Sobre el esquema del Avance 1 se agregaron cuatro capas, una por integrante. Todas viven en <code>database/oracle/</code> y se reconstruyen en orden con <code>make adb-entrega-final CONFIRMAR=si</code>.</p>
+<figure>
+<svg viewBox="0 0 980 380" role="img" aria-label="Capas de seguridad y operación de la base Citari">
+<defs><marker id="c" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#1b1f24"/></marker></defs>
+<text class="ts" x="10" y="18">Usuarios y roles (P1)</text>
+<rect class="box" x="10" y="30" width="190" height="56" rx="8"/><text class="tb" x="105" y="54" text-anchor="middle">USR_SUPERADMIN</text><text class="ts" x="105" y="72" text-anchor="middle">ROL_SUPERADMIN</text>
+<rect class="box" x="10" y="100" width="190" height="56" rx="8"/><text class="tb" x="105" y="124" text-anchor="middle">USR_DUENO</text><text class="ts" x="105" y="142" text-anchor="middle">ROL_DUENO_DOMINIO</text>
+<rect class="box" x="10" y="170" width="190" height="56" rx="8"/><text class="tb" x="105" y="194" text-anchor="middle">USR_AUDITOR</text><text class="ts" x="105" y="212" text-anchor="middle">ROL_AUDITOR</text>
+<rect class="box" x="10" y="240" width="190" height="56" rx="8"/><text class="tb" x="105" y="264" text-anchor="middle">API (CITARI)</text><text class="ts" x="105" y="282" text-anchor="middle">dueño de los objetos</text>
+<rect class="boxf" x="250" y="170" width="120" height="56" rx="8"/><text class="tb" x="310" y="194" text-anchor="middle">Redacción</text><text class="ts" x="310" y="212" text-anchor="middle">DBMS_REDACT</text>
+<rect class="wrap" x="420" y="30" width="250" height="266" rx="10"/>
+<text class="tb" x="545" y="54" text-anchor="middle">Esquema CITARI</text>
+<text class="t" x="545" y="84" text-anchor="middle">24 tablas, 1.500 filas</text>
+<text class="t" x="545" y="110" text-anchor="middle">clientes_datos_sensibles (RAW)</text>
+<text class="t" x="545" y="136" text-anchor="middle">2 vistas materializadas (P4)</text>
+<text class="t" x="545" y="162" text-anchor="middle">PERF_* 100.000 filas (P3)</text>
+<text class="t" x="545" y="188" text-anchor="middle">índice ix_perf_reserv_dom_fecha</text>
+<text class="ts" x="545" y="222" text-anchor="middle">TDE AES256 en reposo</text>
+<text class="ts" x="545" y="242" text-anchor="middle">TCPS con wallet en tránsito</text>
+<rect class="boxf" x="740" y="30" width="230" height="64" rx="8"/><text class="tb" x="855" y="56" text-anchor="middle">CITARI_SEC (P2)</text><text class="ts" x="855" y="76" text-anchor="middle">llave AES-256 y PKG_CIFRADO</text>
+<rect class="boxf" x="740" y="120" width="230" height="64" rx="8"/><text class="tb" x="855" y="146" text-anchor="middle">Unified Auditing (P1)</text><text class="ts" x="855" y="166" text-anchor="middle">4 políticas POL_CITARI_*</text>
+<rect class="boxf" x="740" y="210" width="230" height="64" rx="8"/><text class="tb" x="855" y="236" text-anchor="middle">Data Pump cifrado (P4)</text><text class="ts" x="855" y="256" text-anchor="middle">DATA_PUMP_DIR</text>
+<rect class="boxf" x="740" y="300" width="230" height="64" rx="8"/><text class="tb" x="855" y="326" text-anchor="middle">CITARI_RESTORE (P4)</text><text class="ts" x="855" y="346" text-anchor="middle">copia restaurada, bloqueada</text>
+<rect class="box" x="420" y="316" width="250" height="48" rx="8"/><text class="tb" x="545" y="338" text-anchor="middle">Monitoreo (P3)</text><text class="ts" x="545" y="355" text-anchor="middle">v$session, v$sql, dba_segments</text>
+<path class="ar" marker-end="url(#c)" d="M200,58 H420"/>
+<path class="ar" marker-end="url(#c)" d="M200,128 H420"/>
+<path class="ar" marker-end="url(#c)" d="M200,198 H250"/><path class="ar" marker-end="url(#c)" d="M370,198 H420"/>
+<path class="ar" marker-end="url(#c)" d="M200,268 H420"/>
+<path class="ar" marker-end="url(#c)" d="M670,70 H740"/>
+<path class="ar" marker-end="url(#c)" d="M670,152 H740" stroke-dasharray="6 4"/>
+<path class="ar" marker-end="url(#c)" d="M670,242 H740"/>
+<path class="ar" marker-end="url(#c)" d="M855,274 V300"/>
+<path class="ar" marker-end="url(#c)" d="M545,296 V316" stroke-dasharray="6 4"/>
+</svg>
+</figure>
+<div class="grid">
+<div class="card"><h4>P1 · Usuarios y auditoría</h4><p>Dos perfiles (administrativo y operativo) con bloqueo al tercer intento fallido, límite de sesiones e inactividad. Tres roles con mínimo privilegio. Cuatro políticas de Unified Auditing: logins fallidos, DDL, uso de privilegios y lectura de tablas sensibles. <b>Para qué sirve:</b> cada persona solo puede hacer lo suyo, y cada intento, permitido o negado, queda registrado.</p></div>
+<div class="card"><h4>P2 · Seguridad de los datos</h4><p>TDE y TCPS que ya trae ADB, contraseñas de la app con bcrypt, documento de identidad cifrado con AES-256 y llave guardada fuera de CITARI, y redacción de correos y teléfonos para el auditor. <b>Para qué sirve:</b> aunque alguien lea la tabla, no ve el dato; y el auditor revisa sin exponer datos personales.</p></div>
+<div class="card"><h4>P3 · Monitoreo y optimización</h4><p>Consultas de disponibilidad, desempeño y capacidad con umbrales, y una copia de 100.000 filas para medir. Un índice compuesto bajó el listado de reservas de 4.053 a 67 lecturas lógicas. <b>Para qué sirve:</b> saber cuándo la base se degrada y probar que una mejora funciona antes de aplicarla.</p></div>
+<div class="card"><h4>P4 · Respaldo y vistas materializadas</h4><p>Export Data Pump cifrado, importado en <code>CITARI_RESTORE</code> con conteos iguales tabla por tabla, y una tabla recuperada después de borrarla. Dos vistas materializadas para reportes. <b>Para qué sirve:</b> demostrar que el respaldo se puede restaurar, y servir reportes sin recalcular joins.</p></div>
+</div>
+<h3>Scripts por integrante</h3>
+<table>
+<tr><th>Parte</th><th>Carpeta</th><th>Corre como</th><th>Evidencia</th></tr>
+<tr><td>P1</td><td><code>00-admin/001-007</code></td><td>ADMIN; pruebas como cada USR_*</td><td><code>docs/oracle/evidencias/final/p1-usuarios-auditoria.md</code></td></tr>
+<tr><td>P2</td><td><code>03-seguridad/031-033</code></td><td>ADMIN y CITARI; pruebas por usuario</td><td><code>p2-seguridad.md</code></td></tr>
+<tr><td>P3</td><td><code>04-monitoreo/041-043</code></td><td>ADMIN (vistas v$) y CITARI</td><td><code>p3-monitoreo.md</code></td></tr>
+<tr><td>P4</td><td><code>05-respaldos-mv/051-053</code></td><td>CITARI (MV) y ADMIN (Data Pump)</td><td><code>p4-respaldos.md</code>, <code>p4-mv.md</code></td></tr>
+<tr><td>Integración</td><td><code>99-recompilar-y-verificar.sql</code>, <code>entrega-final.sh</code></td><td>CITARI</td><td>0 objetos inválidos, 1.500 filas</td></tr>
+</table>
+</section>
+
+<section id="defensa">
+<h2>6. Defensa en SQL Developer</h2>
+<p>Un solo script recorre todo el proyecto: <code>database/oracle/defensa/DEFENSA-ADMIN.sql</code>. Se abre en la conexión ADMIN (Cloud Wallet, servicio <code>citarioracle_tp</code>) y se ejecuta con F5. No cambia datos: la prueba de escritura termina en ROLLBACK y el índice que se apaga vuelve a quedar visible.</p>
+<table>
+<tr><th>Sección</th><th>Qué muestra</th><th>Resultado esperado</th></tr>
+<tr><td>1. ¿Dónde estamos?</td><td>Versión, protocolo y los tres esquemas</td><td>TCPS; CITARI, CITARI_SEC, CITARI_RESTORE</td></tr>
+<tr><td>2. Modelo y datos</td><td>Conteo por tabla, una reserva completa, restricciones, objetos y la doble reserva</td><td>24 tablas, 1.500 filas, 0 inválidos, ORA-00001 a propósito</td></tr>
+<tr><td>3. Usuarios y auditoría</td><td>Perfiles, cuentas, matriz de permisos, políticas y pista de auditoría</td><td>4 políticas POL_CITARI activas</td></tr>
+<tr><td>4. Seguridad</td><td>TDE, hashes bcrypt, llave en CITARI_SEC, dato cifrado y descifrado, redacción</td><td>Bytes ilegibles y su valor original por la vista autorizada</td></tr>
+<tr><td>5. Rendimiento</td><td>La misma consulta sin índice y con índice</td><td>Unas 4.050 lecturas contra 66</td></tr>
+<tr><td>6. Vistas materializadas</td><td>Plan con joins contra plan de la vista, y diferencia</td><td>0 filas distintas</td></tr>
+<tr><td>7. Respaldo</td><td>Archivos Data Pump y conteo CITARI contra CITARI_RESTORE</td><td>1.500 contra 1.500, 0 tablas distintas</td></tr>
+</table>
+<p>Para mostrar los permisos negados en vivo están los scripts opcionales <code>D3-USR_AUDITOR</code>, <code>D4-USR_DUENO</code> y <code>D5-USR_SUPERADMIN</code>, cada uno en su conexión. La guía completa está en <code>database/oracle/defensa/README.md</code>.</p>
+</section>
+
 <section id="procedimiento">
-<h2>5. Procedimiento paso a paso</h2>
+<h2>7. Procedimiento paso a paso</h2>
 <ol>
 <li>Descargar el wallet: OCI, Autonomous Database, Database connection, Download wallet.</li>
 <li>Descomprimirlo en <code>.secrets/oracle-wallet/</code>.</li>
@@ -127,7 +203,8 @@
 <li><code>make adb-init</code></li>
 <li><code>make adb-check</code></li>
 <li><code>make adb-up</code></li>
-<li>Correr los tests (sección 8).</li>
+<li>Correr los tests (sección 10).</li>
+<li>Entrega final: <code>make adb-entrega-final CONFIRMAR=si</code> y luego <code>make adb-pruebas-final</code> (sección 5).</li>
 </ol>
 <h3>Problemas comunes</h3>
 <table>
@@ -141,29 +218,29 @@
 </section>
 
 <section id="requisitos">
-<h2>6. Requisitos del curso y evidencia</h2>
+<h2>8. Requisitos del curso y evidencia</h2>
 <table>
 <tr><th>Etapa</th><th>Requisito</th><th>Evidencia</th><th>Estado</th></tr>
-<tr><td>Avance 1</td><td>Contexto, empresa y problema</td><td>docs/overview.md</td><td><span class="tag ok">Listo</span></td></tr>
-<tr><td>Avance 1</td><td>ERD y modelo físico</td><td>database/diagrams/MODELO-RELACIONAL.md</td><td><span class="tag ok">Listo</span></td></tr>
-<tr><td>Avance 1</td><td>Esquema exclusivo en OCI</td><td>Esquema CITARI en ATP <code>citarioracle</code>, creado y cargado con <code>make adb-init</code></td><td><span class="tag ok">Listo</span></td></tr>
-<tr><td>Avance 1</td><td>3 o más usuarios con rol y perfiles (sesiones, inactividad, recursos)</td><td>database/oracle/00-admin (tarea P1)</td><td><span class="tag wip">En curso</span></td></tr>
-<tr><td>Avance 1</td><td>Tablas con PK, FK, restricciones e índices</td><td>api-dev/01-tablas.sql; curso en 01-ddl (P2)</td><td><span class="tag wip">En curso</span></td></tr>
-<tr><td>Avance 1</td><td>50 a 150 registros por tabla</td><td>Verificado en ADB con <code>make adb-check</code>: 24 tablas × 50 filas (api-dev/02-seed.sql)</td><td><span class="tag ok">Listo</span></td></tr>
-<tr><td>Avance 1</td><td>Documentación APA</td><td>docs/oracle/informe (P4)</td><td><span class="tag wip">En curso</span></td></tr>
-<tr><td>Final</td><td>Permisos por usuario y auditoría (Unified Auditing)</td><td>Pendiente</td><td><span class="tag wip">En curso</span></td></tr>
-<tr><td>Final</td><td>Encriptación de datos sensibles (TDE de ADB y columnas sensibles)</td><td>TDE por defecto en ADB; columnas pendientes</td><td><span class="tag wip">En curso</span></td></tr>
-<tr><td>Final</td><td>Plan de respaldo y recuperación</td><td>Pendiente</td><td><span class="tag wip">En curso</span></td></tr>
-<tr><td>Final</td><td>Vistas materializadas y desnormalización</td><td>Pendiente (hay 7 vistas normales)</td><td><span class="tag wip">En curso</span></td></tr>
-<tr><td>Final</td><td>Plan de monitoreo</td><td>Pendiente</td><td><span class="tag wip">En curso</span></td></tr>
-<tr><td>Final</td><td>Consultas optimizadas (EXPLAIN PLAN antes y después)</td><td>Pendiente</td><td><span class="tag wip">En curso</span></td></tr>
-<tr><td>Final</td><td>Informe técnico</td><td>docs/oracle/informe</td><td><span class="tag wip">En curso</span></td></tr>
+<tr><td>Avance 1</td><td>Contexto, empresa y problema</td><td>docs/overview.md; informe, sección 2</td><td><span class="tag ok">Listo</span></td></tr>
+<tr><td>Avance 1</td><td>ERD y modelo físico</td><td>database/diagrams/MODELO-RELACIONAL.md; <code>api-dev/01-tablas.sql</code></td><td><span class="tag ok">Listo</span></td></tr>
+<tr><td>Avance 1</td><td>Esquema exclusivo en OCI</td><td>Esquema <code>CITARI</code> en la ATP <code>citarioracle</code> (Oracle AI Database 26ai, versión 23.26)</td><td><span class="tag ok">Listo</span></td></tr>
+<tr><td>Avance 1</td><td>3 o más usuarios con rol y perfiles (sesiones, inactividad, recursos)</td><td><code>00-admin/001</code> a <code>003</code>: 2 perfiles (14 parámetros, <code>resource_limit = TRUE</code>), 3 roles, 3 usuarios</td><td><span class="tag ok">Listo</span></td></tr>
+<tr><td>Avance 1</td><td>Tablas con PK, FK, restricciones e índices</td><td><code>api-dev/01-tablas.sql</code>: 24 tablas, 65 índices (PK, UNIQUE y FK)</td><td><span class="tag ok">Listo</span></td></tr>
+<tr><td>Avance 1</td><td>50 a 150 registros por tabla</td><td>1.500 filas: 150 en bloques, reservaciones y códigos; 50 en el resto (<code>02-datos/021</code>)</td><td><span class="tag ok">Listo</span></td></tr>
+<tr><td>Avance 1</td><td>Documentación APA</td><td>Informe del Avance 1 entregado</td><td><span class="tag ok">Listo</span></td></tr>
+<tr><td>Final</td><td>Permisos por usuario y auditoría (Unified Auditing)</td><td><code>00-admin/004</code> (matriz por rol, mínimo privilegio) y <code>005</code> (4 políticas <code>POL_CITARI_*</code>); pruebas <code>006a-c</code></td><td><span class="tag ok">Listo</span> <span class="tag wip">faltan capturas de consola</span></td></tr>
+<tr><td>Final</td><td>Encriptación de datos sensibles</td><td>TDE AES256 de ADB verificado; columna cifrada AES-256 con llave en <code>CITARI_SEC</code>; Data Redaction para el auditor (<code>03-seguridad/</code>); 7 pruebas</td><td><span class="tag ok">Listo</span></td></tr>
+<tr><td>Final</td><td>Plan de respaldo y recuperación</td><td>Plan con RPO/RTO; Data Pump exportado y restaurado en <code>CITARI_RESTORE</code> con conteos iguales (<code>05-respaldos-mv/052-053</code>)</td><td><span class="tag ok">Listo</span> <span class="tag wip">faltan capturas de consola</span></td></tr>
+<tr><td>Final</td><td>Vistas materializadas y desnormalización</td><td>2 MV con refresco y comparación de lecturas (<code>051</code>); MV como desnormalización controlada</td><td><span class="tag ok">Listo</span></td></tr>
+<tr><td>Final</td><td>Plan de monitoreo</td><td>Disponibilidad, desempeño y capacidad con umbrales (<code>04-monitoreo/041</code>, plan en informe)</td><td><span class="tag ok">Listo</span> <span class="tag wip">faltan capturas de consola</span></td></tr>
+<tr><td>Final</td><td>Consultas optimizadas (antes y después)</td><td>Listado de reservas: 4.053 → 67 lecturas lógicas; disponibilidad: sin mejora relevante, documentado (<code>042-043</code>)</td><td><span class="tag ok">Listo</span></td></tr>
+<tr><td>Final</td><td>Informe técnico</td><td>Word con formato APA (fuera del repo); textos fuente en <code>docs/oracle/informe-final/</code></td><td><span class="tag ok">Listo</span></td></tr>
 <tr><td>Soporte</td><td>Infraestructura Docker + ADB y esquema de la app</td><td>docker-compose.adb.yml, Makefile, api-dev/</td><td><span class="tag ok">Listo</span></td></tr>
 </table>
 </section>
 
 <section id="multiagente">
-<h2>7. Desarrollo multi-agente y tokenomics</h2>
+<h2>9. Desarrollo multi-agente y tokenomics</h2>
 <p>Un orquestador (Opus, sesión principal) piensa, divide, revisa e integra. Los agentes ejecutan con archivos disjuntos, brief común, DoD verificable y reporte de 5 líneas o menos. Los commits solo los hace el desarrollador humano.</p>
 <figure>
 <svg viewBox="0 0 960 300" role="img" aria-label="Olas del desarrollo multi-agente">
@@ -207,7 +284,7 @@
 </section>
 
 <section id="testing">
-<h2>8. Testing</h2>
+<h2>10. Testing</h2>
 <figure>
 <svg viewBox="0 0 640 260" role="img" aria-label="Pirámide de testing">
 <polygon points="320,10 440,80 200,80" class="boxf"/><text class="tb" x="320" y="62" text-anchor="middle">UI</text>
@@ -226,6 +303,7 @@
 <table>
 <tr><th>Verificación</th><th>Resultado</th></tr>
 <tr><td><code>make adb-check</code></td><td>24 tablas × 50 filas; 146 objetos (6 funciones, 13 procedimientos, 7 vistas, 7 triggers, 65 índices, 24 secuencias), 0 inválidos</td></tr>
+<tr><td><code>make adb-entrega-final</code> (2026-12-08)</td><td>17 pasos sin error; 1.500 filas; 7 funciones, 13 procedimientos, 10 vistas, 2 MV, 7 triggers, 80 índices; 0 inválidos; restauración 1.500 = 1.500</td></tr>
 <tr><td>Unit (pytest)</td><td>154 / 154</td></tr>
 <tr><td>E2E API (pytest)</td><td>118 / 118 en 3 corridas seguidas</td></tr>
 <tr><td>UI (Playwright)</td><td>10 / 10 en 3 de las últimas 4 corridas</td></tr>

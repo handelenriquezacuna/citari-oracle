@@ -21,17 +21,18 @@ services:
     depends_on: !reset []
 
   # Loader del esquema en ADB con SQLcl oficial (sin instalar SQL Developer).
-  # Solo corre bajo demanda (perfil "tools"): crea CITARI como ADMIN y carga api-dev.
+  # Solo corre bajo demanda (perfil "tools"): crea CITARI como ADMIN y carga api-dev;
+  # `run` ejecuta cualquier script de database/oracle como ADMIN, CITARI o USR_*.
   adb-init:
     image: container-registry.oracle.com/database/sqlcl:latest
     profiles: ["tools"]
-    entrypoint: ["/bin/bash", "/scripts/adb/loader.sh"]
+    entrypoint: ["/bin/bash", "/oracle/api-dev/adb/loader.sh"]
     command: ["ping"]
     env_file: ./.secrets/adb.env
     environment:
       TNS_ADMIN: /wallet
     volumes:
       - ./.secrets/oracle-wallet:/wallet:ro
-      - ./database/oracle/api-dev:/scripts:ro
+      - ./database/oracle:/oracle:ro
     networks:
       - citari_network

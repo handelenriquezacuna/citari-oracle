@@ -3,6 +3,11 @@
 #   loader.sh ping   -> prueba conexión (CITARI; si no existe, ADMIN)
 #   loader.sh init   -> crea CITARI como ADMIN y carga api-dev 01..06 como CITARI
 #   loader.sh check  -> conteos por tabla y objetos inválidos
+#   loader.sh run <USUARIO> <ruta bajo database/oracle>  -> ejecuta un script como ese usuario
+#       ADMIN usa ORACLE_ADMIN_PASSWORD, CITARI usa ORACLE_PASSWORD y cualquier otro
+#       usuario <U> usa la variable <U>_PASSWORD. Como ADMIN, cada <U>_PASSWORD de usuarios
+#       USR_* se publica al script como variable de sustitución &pw_<u> (en minúsculas).
+#       El script decide su manejo de errores (WHENEVER SQLERROR CONTINUE si espera fallos).
 # Credenciales: variables de entorno de .secrets/adb.env (nunca en argumentos ni en el repo).
 # El wallet se monta en /wallet y TNS_ADMIN apunta ahí (ojdbc.properties lo usa).
 set -uo pipefail
@@ -10,7 +15,8 @@ set -uo pipefail
 MODE="${1:-ping}"
 DSN="${ORACLE_DSN:?falta ORACLE_DSN en .secrets/adb.env}"
 CITARI_USER="${ORACLE_USER:-CITARI}"
-SQL_DIR=/scripts            # database/oracle/api-dev (solo lectura)
+ORACLE_DIR=/oracle           # database/oracle (solo lectura)
+SQL_DIR=$ORACLE_DIR/api-dev
 SQL=/opt/oracle/sqlcl/bin/sql
 
 # run_as <usuario> <password> <comandos...>: ejecuta un bloque en SQLcl sin exponer la
@@ -71,6 +77,28 @@ SET FEEDBACK OFF
     run_as "$CITARI_USER" "$ORACLE_PASSWORD" "@${SQL_DIR}/adb/99-verificar.sql"
     ;;
 
+  run)
+    U="$(echo "${2:?uso: loader.sh run <USUARIO> <archivo>}" | tr '[:lower:]' '[:upper:]')"
+    F="${3:?uso: loader.sh run <USUARIO> <archivo>}"
+    [ -f "$ORACLE_DIR/$F" ] || { echo "[adb] no existe database/oracle/$F" >&2; exit 2; }
+    case "$U" in
+      ADMIN) VAR=ORACLE_ADMIN_PASSWORD ;;
+      "$CITARI_USER") VAR=ORACLE_PASSWORD ;;
+      *) VAR="${U}_PASSWORD" ;;
+    esac
+    need "$VAR"
+    DEFS=""
+    if [ "$U" = ADMIN ]; then
+      for v in $(compgen -e | grep -E '^USR_[A-Z0-9_]+_PASSWORD$'); do
+        n="pw_$(echo "${v%_PASSWORD}" | tr '[:upper:]' '[:lower:]')"
+        DEFS+="DEFINE ${n} = \"${!v}\""$'\n'
+      done
+    fi
+    echo "[adb] $F como $U"
+    # Sin WHENEVER global: run_as lo fija en EXIT FAILURE; el script puede cambiarlo.
+    run_as "$U" "${!VAR}" "${DEFS}@${ORACLE_DIR}/${F}"
+    ;;
+
   *)
-    echo "uso: loader.sh ping|init|check" >&2; exit 2 ;;
+    echo "uso: loader.sh ping|init|check|run <USUARIO> <archivo>" >&2; exit 2 ;;
 esac
