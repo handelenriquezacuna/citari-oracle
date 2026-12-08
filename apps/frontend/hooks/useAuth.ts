@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { apiGet, clearAuthToken, getAuthToken, isMockMode } from "@/lib/api";
+import { ApiError, apiGet, clearAuthToken, getAuthToken, isMockMode } from "@/lib/api";
 import { endpoints } from "@/lib/endpoints";
 import type { AuthUser } from "@/types/auth";
 
@@ -45,11 +45,14 @@ export function useAuth(): AuthState {
       .then((user) => {
         if (active) setState({ user, loading: false });
       })
-      .catch(() => {
-        if (active) {
-          clearAuthToken();
-          setState({ user: null, loading: false });
-        }
+      .catch((err: unknown) => {
+        if (!active) return;
+        // Solo un 401 invalida la sesion. Un fetch abortado (el usuario navega
+        // antes de que responda /auth/me, comun con la latencia de ADB), un corte
+        // de red o un 5xx NO deben borrar el token: antes eso deslogueaba al
+        // usuario al cambiar de pagina rapido.
+        if (err instanceof ApiError && err.status === 401) clearAuthToken();
+        setState({ user: null, loading: false });
       });
 
     return () => {

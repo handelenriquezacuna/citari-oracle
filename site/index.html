@@ -146,10 +146,10 @@
 <tr><th>Etapa</th><th>Requisito</th><th>Evidencia</th><th>Estado</th></tr>
 <tr><td>Avance 1</td><td>Contexto, empresa y problema</td><td>docs/overview.md</td><td><span class="tag ok">Listo</span></td></tr>
 <tr><td>Avance 1</td><td>ERD y modelo físico</td><td>database/diagrams/MODELO-RELACIONAL.md</td><td><span class="tag ok">Listo</span></td></tr>
-<tr><td>Avance 1</td><td>Esquema exclusivo en OCI</td><td>Esquema CITARI en ATP: lo crea <code>make adb-init</code></td><td><span class="tag wip">En curso</span></td></tr>
+<tr><td>Avance 1</td><td>Esquema exclusivo en OCI</td><td>Esquema CITARI en ATP <code>citarioracle</code>, creado y cargado con <code>make adb-init</code></td><td><span class="tag ok">Listo</span></td></tr>
 <tr><td>Avance 1</td><td>3 o más usuarios con rol y perfiles (sesiones, inactividad, recursos)</td><td>database/oracle/00-admin (tarea P1)</td><td><span class="tag wip">En curso</span></td></tr>
 <tr><td>Avance 1</td><td>Tablas con PK, FK, restricciones e índices</td><td>api-dev/01-tablas.sql; curso en 01-ddl (P2)</td><td><span class="tag wip">En curso</span></td></tr>
-<tr><td>Avance 1</td><td>50 a 150 registros por tabla</td><td>api-dev/02-seed.sql; curso en 02-datos (P3)</td><td><span class="tag wip">En curso</span></td></tr>
+<tr><td>Avance 1</td><td>50 a 150 registros por tabla</td><td>Verificado en ADB con <code>make adb-check</code>: 24 tablas × 50 filas (api-dev/02-seed.sql)</td><td><span class="tag ok">Listo</span></td></tr>
 <tr><td>Avance 1</td><td>Documentación APA</td><td>docs/oracle/informe (P4)</td><td><span class="tag wip">En curso</span></td></tr>
 <tr><td>Final</td><td>Permisos por usuario y auditoría (Unified Auditing)</td><td>Pendiente</td><td><span class="tag wip">En curso</span></td></tr>
 <tr><td>Final</td><td>Encriptación de datos sensibles (TDE de ADB y columnas sensibles)</td><td>TDE por defecto en ADB; columnas pendientes</td><td><span class="tag wip">En curso</span></td></tr>
@@ -218,18 +218,31 @@
 </figure>
 <table>
 <tr><th>Nivel</th><th>Herramienta</th><th>Ubicación</th><th>Comando</th></tr>
-<tr><td>Unit</td><td>pytest</td><td>apps/api</td><td><code>pytest</code></td></tr>
-<tr><td>E2E API</td><td>pytest contra la API</td><td>tests/e2e</td><td><code>make test-e2e</code></td></tr>
+<tr><td>Unit</td><td>pytest</td><td>apps/api</td><td><code>make test-unit</code></td></tr>
+<tr><td>E2E API</td><td>pytest contra la API</td><td>tests/e2e</td><td><code>make test-e2e-adb</code></td></tr>
 <tr><td>UI</td><td>Playwright, 10 specs del user journey</td><td>tests/ui-e2e</td><td><code>npx playwright test</code></td></tr>
 </table>
+<h3>Resultados contra la ADB <code>citarioracle</code> (2026-12-07)</h3>
+<table>
+<tr><th>Verificación</th><th>Resultado</th></tr>
+<tr><td><code>make adb-check</code></td><td>24 tablas × 50 filas; 146 objetos (6 funciones, 13 procedimientos, 7 vistas, 7 triggers, 65 índices, 24 secuencias), 0 inválidos</td></tr>
+<tr><td>Unit (pytest)</td><td>154 / 154</td></tr>
+<tr><td>E2E API (pytest)</td><td>118 / 118 en 3 corridas seguidas</td></tr>
+<tr><td>UI (Playwright)</td><td>10 / 10 en 3 de las últimas 4 corridas</td></tr>
+</table>
+<h3>Lo que destapó la latencia de OCI</h3>
+<ul>
+<li><strong>Bug real corregido:</strong> el frontend cerraba la sesión si <code>/auth/me</code> fallaba por cualquier motivo (incluso un fetch abortado al navegar). Ahora solo un 401 la invalida.</li>
+<li>Tres pruebas ajustadas al comportamiento correcto (404 en slug inexistente, redirección anticipada por sesión vencida, paginación con espera).</li>
+</ul>
 <h3>Listo para testing</h3>
 <ul>
-<li>&#9744; <code>make adb-ping</code> conecta</li>
-<li>&#9744; <code>make adb-init</code> terminó sin errores</li>
-<li>&#9744; <code>make adb-check</code>: conteos correctos y 0 objetos inválidos</li>
-<li>&#9744; <code>make adb-up</code>: <code>/ready</code> responde</li>
-<li>&#9744; Frontend en :3000 y <code>/docs</code> en :8000 abren</li>
-<li>&#9744; Wallet y <code>adb.env</code> fuera de git</li>
+<li>&#9745; <code>make adb-ping</code> conecta</li>
+<li>&#9745; <code>make adb-init</code> terminó sin errores (3 min 10 s)</li>
+<li>&#9745; <code>make adb-check</code>: conteos correctos y 0 objetos inválidos</li>
+<li>&#9745; <code>make adb-up</code>: <code>/ready</code> responde 200</li>
+<li>&#9745; Frontend y API responden</li>
+<li>&#9745; Wallet y <code>adb.env</code> fuera de git</li>
 </ul>
 </section>
 

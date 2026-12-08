@@ -63,7 +63,13 @@ Editar `.secrets/adb.env` y llenar las variables:
 | `ORACLE_PASSWORD` | Contraseña de `CITARI`. | (secreta) |
 | `ORACLE_DSN` | Alias del wallet para la aplicación y los scripts. | `citarioracle_tp` |
 | `ORACLE_SCHEMA` | Esquema donde viven las tablas. | `CITARI` |
-| `ORACLE_WALLET_PASSWORD` | Contraseña definida al descargar el wallet. `python-oracledb` thin la necesita para leer `ewallet.pem`. | (secreta) |
+| `ORACLE_WALLET_PASSWORD` | Contraseña definida al descargar el wallet. `python-oracledb` thin la necesita para leer `ewallet.pem` (viene cifrado). Si nadie la recuerda, dejarla vacía y correr `make adb-wallet-pem` (ver 3.4). | (secreta u omitida) |
+
+### 3.4 Sin contraseña del wallet: `make adb-wallet-pem`
+
+El `.zip` trae dos formas de la misma llave: `ewallet.pem` (cifrado con la contraseña del wallet) y `cwallet.sso` (auto-login, sin contraseña; es el que usa SQLcl). `make adb-wallet-pem` lee `cwallet.sso` con `oraclepki` dentro de la imagen de SQLcl y escribe un `ewallet.pem` sin cifrar. Respalda el original como `ewallet.pem.cifrado`. La llave queda protegida igual que en `cwallet.sso`: solo por permisos de archivo, dentro de `.secrets/`, que nunca se commitea.
+
+La contraseña de `CITARI` (`ORACLE_PASSWORD`) no hace falta pedirla a nadie: se puede generar al azar, porque `make adb-init` crea el usuario con ella.
 
 ### 3.3 Reglas de contraseñas de ADB
 
@@ -132,9 +138,20 @@ Construye e inicia los servicios `api` y `web` con `docker-compose.yml` y `docke
 URLs:
 
 - Frontend: http://localhost:3000
-- API: http://localhost:8000
+- API: http://localhost:8000 (o el puerto de `API_PORT`)
 - Health check: http://localhost:8000/ready (debe responder 200)
 - Documentación interactiva: http://localhost:8000/docs
+
+**Si el puerto 8000 está ocupado** (otro proyecto en Docker), definir en `.env` de la raíz:
+
+```
+API_PORT=8001
+NEXT_PUBLIC_API_BASE_URL=http://localhost:8001
+```
+
+`make adb-up` y `make test-e2e-adb` leen `API_PORT`; para Playwright: `API_URL=http://localhost:8001/api/v1 npx playwright test`.
+
+La primera llamada a `/ready` después de crear el usuario y cargar el esquema puede tardar varios minutos en dar 200 (se observó ~10 min de `503` el 2026-12-07, sin cambios de configuración). `make adb-up` sigue esperando; no hace falta reiniciar.
 
 Para detener los servicios:
 
@@ -153,10 +170,11 @@ docker compose -f docker-compose.yml -f docker-compose.adb.yml logs -f api
 Comandos disponibles:
 
 ```bash
-make test-e2e
+make test-unit       # 154 tests unitarios de la API
+make test-e2e-adb    # 118 tests caja negra contra la API, lecturas de verificación en ADB
 ```
 
-Ejecuta pytest de caja negra contra la API (`tests/e2e`).
+`make test-e2e` (sin `-adb`) es la variante para SQL Server local: lee la base con `docker exec db sqlcmd`.
 
 ```bash
 cd tests/ui-e2e && npx playwright test
@@ -170,7 +188,21 @@ Todas estas condiciones se cumplen al mismo tiempo:
 
 1. `make adb-check` no reporta objetos inválidos.
 2. `http://localhost:8000/ready` responde 200.
-3. La suite E2E está en verde (`make test-e2e` y los 10 specs de Playwright).
+3. La suite E2E está en verde (`make test-e2e-adb` y los 10 specs de Playwright).
+
+### Resultados contra `citarioracle` (2026-12-07)
+
+| Suite | Resultado |
+|---|---|
+| `make adb-check` | 24 tablas × 50 filas (0 fuera de 50..150); 146 objetos, 0 inválidos |
+| Unit (`make test-unit`) | 154/154 |
+| E2E API (`make test-e2e-adb`) | 118/118 en 3 corridas seguidas (1 falla aislada previa, no reproducida) |
+| UI Playwright | 10/10 en 3 de las últimas 4 corridas; 1 falla aislada de `09-horarios` no reproducida (3/3 en aislado) |
+
+Hallazgos corregidos al probar contra ADB (la latencia de OCI destapa carreras que con base local no se ven):
+
+- **Bug del frontend:** `useAuth` borraba el token ante *cualquier* error de `/auth/me`; un fetch abortado al navegar rápido deslogueaba al usuario. Ahora solo un 401 invalida la sesión.
+- Tests ajustados a comportamiento correcto: `/public/{slug}/services` con slug inexistente da 404 (desde el fix de seguridad `7128d48`); la redirección por sesión vencida puede ocurrir antes del clic; la paginación espera con reintento a que cambien las filas.
 
 ## 7. Rotar wallet o cambiar de instancia
 
@@ -209,7 +241,9 @@ El wallet anterior debe borrarse del equipo. No se conserva copia fuera de la ca
 | `ORA-01017` | Usuario o contraseña incorrectos. | Revisar `ORACLE_USER` y `ORACLE_PASSWORD` en `.secrets/adb.env`. Si la contraseña cambió, pedirla por canal privado. |
 | `ORA-28000` | La cuenta está bloqueada. | Conectar como `ADMIN` y ejecutar `ALTER USER <usuario> ACCOUNT UNLOCK;`. |
 | `ORA-12506` o timeout de conexión | La ACL de red de la ADB no incluye la IP del equipo. | Pedir a quien administra la instancia que agregue la IP a la ACL. |
-| `DPY-4011` o error relacionado con "wallet password" | Falta `ORACLE_WALLET_PASSWORD` o es incorrecta. | Completar la variable con la contraseña definida al descargar el wallet. |
+| `DPY-4011` o error relacionado con "wallet password" | Falta `ORACLE_WALLET_PASSWORD` o es incorrecta. | Completar la variable con la contraseña definida al descargar el wallet, o correr `make adb-wallet-pem` y dejarla vacía. |
+| `/ready` da 503 y cada intento tarda ~60 s | Se agotan los 20 reintentos del `tnsnames.ora` (`retry_count=20`, `retry_delay=3`). | Verificar con `make adb-ping`; si SQLcl conecta, esperar (se observó transitorio tras la carga inicial). |
+| `make adb-up` falla con `address already in use` en 8000 | Otro servicio usa el puerto. | `API_PORT=8001` en `.env` (ver sección 5). |
 | `ORA-01950` | Sin cuota (quota) en el tablespace `DATA`. | Conectar como `ADMIN` y asignar cuota al usuario `CITARI` en `DATA`. |
 
 Si el error no está en la tabla, revisar `docker compose -f docker-compose.yml -f docker-compose.adb.yml logs api` y la salida de `make adb-ping`.
