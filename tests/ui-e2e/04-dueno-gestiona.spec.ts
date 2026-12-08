@@ -59,7 +59,9 @@ test('04 - el dueno gestiona reservas y pagina listas', async ({ page }) => {
     const firstPageFirstRow = await page.getByRole('row').nth(1).innerText();
     await clickUntilPage(page, 'Siguiente', 2);
     await expect(page.getByText(/Pagina 2 de \d+/)).toBeVisible();
-    expect(await page.getByRole('row').nth(1).innerText()).not.toBe(firstPageFirstRow);
+    // El indicador de pagina cambia antes que las filas (llegan con la latencia de la API):
+    // aserto con reintento en vez de leer una sola vez.
+    await expect(page.getByRole('row').nth(1)).not.toHaveText(firstPageFirstRow);
     await clickUntilPage(page, 'Anterior', 1);
     await expect(page.getByText(/Pagina 1 de \d+/)).toBeVisible();
   });

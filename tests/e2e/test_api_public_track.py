@@ -88,14 +88,13 @@ def test_public_services_shape(client: httpx.Client, seed_identities: dict) -> N
         }
 
 
-def test_public_services_unknown_slug_returns_empty_list(client: httpx.Client) -> None:
-    """A diferencia de GET /public/{slug} (404 si el slug no existe), el WP6
-    brief define que /services y /availability para un slug inexistente
-    devuelven lista vacia en vez de 404 (documentado aqui como comportamiento
-    real, no un defecto: son sub-recursos de listado, no de detalle)."""
+def test_public_services_unknown_slug_returns_404(client: httpx.Client) -> None:
+    """Desde el fix de seguridad 7128d48 (negocio suspendido bloqueado), los
+    sub-recursos publicos validan el tenant con _require_active_tenant igual
+    que GET /public/{slug}: un slug inexistente (o suspendido) da 404 en vez
+    de lista vacia, para no exponer el catalogo de un negocio inactivo."""
     r = client.get("/public/zz-slug-que-no-existe-jamas/services")
-    assert r.status_code == 200
-    assert r.json() == []
+    assert r.status_code == 404
 
 
 # ---------------------------------------------------------------------------

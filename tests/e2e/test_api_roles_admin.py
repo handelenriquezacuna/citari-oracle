@@ -178,8 +178,8 @@ def test_tenant_current_patch_updates_and_is_restored(
     original_phone = original["phone"]
     cleanup_sql(
         f"UPDATE dominios_telefonos SET telefono = '{original_phone}' "
-        "WHERE dominio_telefono_id = (SELECT TOP 1 dominio_telefono_id FROM dominios_telefonos "
-        "WHERE dominio_id = 1 ORDER BY dominio_telefono_id)"
+        "WHERE dominio_telefono_id = (SELECT MIN(dominio_telefono_id) FROM dominios_telefonos "
+        "WHERE dominio_id = 1)"
     )
 
     patch_resp = client.patch("/tenant/current", json={"phone": f"2200-{tag[-4:]}"}, headers=h)
@@ -200,8 +200,8 @@ def test_tenant_current_patch_null_field_means_no_change(
     original_phone = client.get("/tenant/current", headers=h).json()["phone"]
     cleanup_sql(
         f"UPDATE dominios_telefonos SET telefono = '{original_phone}' "
-        "WHERE dominio_telefono_id = (SELECT TOP 1 dominio_telefono_id FROM dominios_telefonos "
-        "WHERE dominio_id = 1 ORDER BY dominio_telefono_id)"
+        "WHERE dominio_telefono_id = (SELECT MIN(dominio_telefono_id) FROM dominios_telefonos "
+        "WHERE dominio_id = 1)"
     )
 
     r = client.patch("/tenant/current", json={"phone": None}, headers=h)

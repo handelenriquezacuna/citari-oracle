@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Citari | Defensa SC-503</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<nav>
+<b>Citari</b>
+<a href="#portada">1. Portada</a>
+<a href="#arquitectura">2. Arquitectura</a>
+<a href="#docker">3. Infraestructura Docker</a>
+<a href="#bd">4. Base de datos</a>
+<a href="#procedimiento">5. Procedimiento</a>
+<a href="#requisitos">6. Requisitos del curso</a>
+<a href="#multiagente">7. Multi-agente y tokens</a>
+<a href="#testing">8. Testing</a>
+</nav>
+<main>
+
+<section id="portada">
+<h1>Citari</h1>
+<p class="lead">Plataforma multi-tenant de reservas (citas) para negocios de servicios.</p>
+<p>Curso <b>SC-503 Administración de Bases de Datos</b> (Fidélitas). Defensa del proyecto sobre Oracle Autonomous Database en OCI.</p>
+<h3>Problema que resuelve</h3>
+<p>Barberías, salones, spas, veterinarias y clínicas pequeñas gestionan sus citas a mano. Citari da a cada negocio (tenant) su propio espacio para configurar servicios, localidades y horarios, y permite que los clientes finales reserven sin iniciar sesión y consulten, cancelen o reagenden con un código de tracking. Varios negocios comparten la plataforma, pero cada uno ve únicamente sus datos.</p>
+<div class="grid">
+<div class="card"><h4>Frontend</h4><p>Next.js 15 (apps/frontend)</p></div>
+<div class="card"><h4>API</h4><p>FastAPI + python-oracledb thin (apps/api)</p></div>
+<div class="card"><h4>Base de datos</h4><p>Oracle Autonomous Transaction Processing en OCI, esquema <code>CITARI</code></p></div>
+</div>
+</section>
+
+<section id="arquitectura">
+<h2>2. Arquitectura</h2>
+<figure>
+<svg viewBox="0 0 980 330" role="img" aria-label="Diagrama de arquitectura de Citari">
+<defs><marker id="a" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#1b1f24"/></marker></defs>
+<rect class="wrap" x="150" y="20" width="330" height="200" rx="10"/>
+<text class="ts" x="162" y="40">Docker Compose (docker-compose.yml + .adb.yml)</text>
+<rect class="box" x="10" y="95" width="120" height="60" rx="8"/><text class="tb" x="70" y="122" text-anchor="middle">Navegador</text><text class="ts" x="70" y="140" text-anchor="middle">usuario</text>
+<rect class="boxf" x="170" y="95" width="130" height="60" rx="8"/><text class="tb" x="235" y="122" text-anchor="middle">Next.js</text><text class="ts" x="235" y="140" text-anchor="middle">:3000</text>
+<rect class="boxf" x="330" y="95" width="130" height="60" rx="8"/><text class="tb" x="395" y="122" text-anchor="middle">FastAPI</text><text class="ts" x="395" y="140" text-anchor="middle">:8000</text>
+<rect class="box" x="520" y="95" width="130" height="60" rx="8"/><text class="tb" x="585" y="118" text-anchor="middle">python-oracledb</text><text class="ts" x="585" y="138" text-anchor="middle">modo thin</text>
+<rect class="box" x="690" y="95" width="100" height="60" rx="8"/><text class="tb" x="740" y="118" text-anchor="middle">mTLS</text><text class="ts" x="740" y="138" text-anchor="middle">wallet :1522</text>
+<rect class="boxf" x="830" y="60" width="140" height="130" rx="8"/><text class="tb" x="900" y="95" text-anchor="middle">Oracle ATP</text><text class="t" x="900" y="118" text-anchor="middle">citarioracle_tp</text><text class="ts" x="900" y="140" text-anchor="middle">esquema CITARI</text><text class="ts" x="900" y="160" text-anchor="middle">OCI</text>
+<path class="ar" marker-end="url(#a)" d="M130,125 H170"/><path class="ar" marker-end="url(#a)" d="M300,125 H330"/><path class="ar" marker-end="url(#a)" d="M460,125 H520"/><path class="ar" marker-end="url(#a)" d="M650,125 H690"/><path class="ar" marker-end="url(#a)" d="M790,125 H830"/>
+<rect class="boxf" x="500" y="250" width="200" height="60" rx="8"/><text class="tb" x="600" y="276" text-anchor="middle">Contenedor SQLcl (adb-init)</text><text class="ts" x="600" y="296" text-anchor="middle">loader del esquema (perfil init)</text>
+<path class="ar" marker-end="url(#a)" d="M700,280 H900 V190" stroke-dasharray="6 4"/>
+<text class="ts" x="760" y="272">carga 01-06 como CITARI</text>
+</svg>
+</figure>
+<table>
+<tr><th>Capa</th><th>Responsabilidad</th></tr>
+<tr><td>Navegador</td><td>Panel privado del dueño y página pública de reservas.</td></tr>
+<tr><td>Next.js :3000</td><td>Frontend (App Router). Habla JSON camelCase con la API.</td></tr>
+<tr><td>FastAPI :8000</td><td>Routers, servicios y repositorios; único lugar con SQL. Traduce español (BD) a camelCase. Expone <code>/ready</code> y <code>/docs</code>.</td></tr>
+<tr><td>python-oracledb thin</td><td>Pool de conexiones sin Oracle Client; fija <code>CURRENT_SCHEMA</code> y zona horaria UTC por sesión.</td></tr>
+<tr><td>mTLS con wallet</td><td>Conexión cifrada y autenticada con el wallet descargado de OCI, puerto 1522.</td></tr>
+<tr><td>Oracle ATP</td><td>Instancia <code>citarioracle</code>, alias OLTP <code>citarioracle_tp</code>; la lógica vive en PL/SQL.</td></tr>
+<tr><td>Docker Compose</td><td>Envuelve front y api; sin base local. SQLcl es el loader.</td></tr>
+</table>
+</section>
+
+<section id="docker">
+<h2>3. Infraestructura Docker</h2>
+<table>
+<tr><th>Servicio</th><th>Archivo</th><th>Función</th></tr>
+<tr><td><code>web</code></td><td>docker-compose.yml</td><td>Next.js en :3000</td></tr>
+<tr><td><code>api</code></td><td>docker-compose.yml + docker-compose.adb.yml</td><td>FastAPI en :8000; el override monta el wallet y usa <code>DB_DIALECT=oracle</code> con las variables de <code>.secrets/adb.env</code></td></tr>
+<tr><td><code>adb-init</code></td><td>docker-compose.adb.yml</td><td>Imagen oficial SQLcl; crea <code>CITARI</code> (como ADMIN) y carga los scripts 01-06 de <code>database/oracle/api-dev/</code></td></tr>
+</table>
+<h3>Targets de make (desde la raíz)</h3>
+<table>
+<tr><th>Comando</th><th>Qué hace</th></tr>
+<tr><td><code>make adb-ping</code></td><td>Prueba la conexión con SQLcl en Docker como CITARI (o ADMIN si CITARI no existe)</td></tr>
+<tr><td><code>make adb-init</code></td><td>Crea CITARI y carga 01-06; idempotente (01 borra y recrea tablas)</td></tr>
+<tr><td><code>make adb-check</code></td><td>Conteos por tabla y objetos inválidos</td></tr>
+<tr><td><code>make adb-up</code></td><td>Levanta api y web con ambos compose y espera <code>/ready</code></td></tr>
+<tr><td><code>make adb-down</code></td><td>Baja api y web</td></tr>
+<tr><td><code>make test-e2e</code></td><td>pytest caja negra contra la API (tests/e2e)</td></tr>
+<tr><td><code>cd tests/ui-e2e &amp;&amp; npx playwright test</code></td><td>Specs Playwright del user journey</td></tr>
+</table>
+<p>URLs: frontend <code>http://localhost:3000</code>, API <code>http://localhost:8000</code> (<code>/ready</code>, <code>/docs</code>).</p>
+</section>
+
+<section id="bd">
+<h2>4. Base de datos</h2>
+<p>Esquema <b>CITARI</b> en Oracle ATP, creado por ADMIN con <code>00-crear-usuario-citari.sql</code>. 24 tablas agrupadas por dominio (fuente: <code>database/diagrams/MODELO-RELACIONAL.md</code>), con 31 relaciones.</p>
+<div class="grid">
+<div class="card"><h4>Catálogos (4)</h4><p>tipos_negocios, estados_dominios, estados_reservaciones, direcciones</p></div>
+<div class="card"><h4>Superadmins (2)</h4><p>superadmins, superadmins_correos</p></div>
+<div class="card"><h4>Dominios y dueños (6)</h4><p>dominios, dominios_correos, dominios_telefonos, duenos_de_dominios, duenos_de_dominios_correos, duenos_de_dominios_telefonos</p></div>
+<div class="card"><h4>Clientes (3)</h4><p>clientes, clientes_correos, clientes_telefonos</p></div>
+<div class="card"><h4>Servicios (2)</h4><p>categorias_servicios, servicios</p></div>
+<div class="card"><h4>Localidades y horarios (4)</h4><p>localidades, localidades_telefonos, horarios, bloques_de_disponibilidad</p></div>
+<div class="card"><h4>Reservaciones (2)</h4><p>reservaciones, codigos_de_rastreos</p></div>
+<div class="card"><h4>Auditoría (1)</h4><p>registros</p></div>
+</div>
+<h3>Objetos PL/SQL</h3>
+<table>
+<tr><th>Tipo</th><th>Cantidad</th><th>Archivo</th></tr>
+<tr><td>Funciones</td><td>6</td><td>03-funciones.sql</td></tr>
+<tr><td>Vistas</td><td>7</td><td>04-vistas.sql</td></tr>
+<tr><td>Procedimientos almacenados</td><td>13</td><td>05-procedimientos.sql</td></tr>
+<tr><td>Triggers (tracking, auditoría, liberar bloques)</td><td>7</td><td>06-triggers.sql</td></tr>
+</table>
+<p>Regla de diseño: escrituras vía procedimientos, lecturas vía vistas; los triggers generan el código de rastreo, la auditoría y la liberación de bloques de forma automática.</p>
+<h3>Seguridad del wallet</h3>
+<ul>
+<li>Conexión mTLS con wallet; el wallet se descomprime en <code>.secrets/oracle-wallet/</code> (ignorado por git).</li>
+<li>Credenciales solo en <code>.secrets/adb.env</code> (ignorado por git); plantilla en <code>.secrets.example/</code>.</li>
+<li>La contraseña del wallet es necesaria para que python-oracledb thin lea <code>ewallet.pem</code>.</li>
+<li>La API usa el usuario <code>CITARI</code>; <code>ADMIN</code> solo lo usa el loader.</li>
+</ul>
+</section>
+
+<section id="procedimiento">
+<h2>5. Procedimiento paso a paso</h2>
+<ol>
+<li>Descargar el wallet: OCI, Autonomous Database, Database connection, Download wallet.</li>
+<li>Descomprimirlo en <code>.secrets/oracle-wallet/</code>.</li>
+<li>Llenar <code>.secrets/adb.env</code> (ORACLE_ADMIN_PASSWORD, ORACLE_USER, ORACLE_PASSWORD, ORACLE_DSN=citarioracle_tp, ORACLE_SCHEMA, ORACLE_WALLET_PASSWORD).</li>
+<li><code>make adb-ping</code></li>
+<li><code>make adb-init</code></li>
+<li><code>make adb-check</code></li>
+<li><code>make adb-up</code></li>
+<li>Correr los tests (sección 8).</li>
+</ol>
+<h3>Problemas comunes</h3>
+<table>
+<tr><th>Error</th><th>Causa y solución</th></tr>
+<tr><td>ORA-01017</td><td>Credenciales incorrectas; revisar <code>adb.env</code>.</td></tr>
+<tr><td>ORA-28000</td><td>Cuenta bloqueada; desde ADMIN: <code>ALTER USER x ACCOUNT UNLOCK</code>.</td></tr>
+<tr><td>ORA-12506 / timeout</td><td>La ACL de red de la ADB no incluye tu IP.</td></tr>
+<tr><td>DPY-4011 / wallet password</td><td>Falta <code>ORACLE_WALLET_PASSWORD</code>.</td></tr>
+<tr><td>ORA-01950</td><td>Sin cuota en el tablespace DATA; dar quota a CITARI.</td></tr>
+</table>
+</section>
+
+<section id="requisitos">
+<h2>6. Requisitos del curso y evidencia</h2>
+<table>
+<tr><th>Etapa</th><th>Requisito</th><th>Evidencia</th><th>Estado</th></tr>
+<tr><td>Avance 1</td><td>Contexto, empresa y problema</td><td>docs/overview.md</td><td><span class="tag ok">Listo</span></td></tr>
+<tr><td>Avance 1</td><td>ERD y modelo físico</td><td>database/diagrams/MODELO-RELACIONAL.md</td><td><span class="tag ok">Listo</span></td></tr>
+<tr><td>Avance 1</td><td>Esquema exclusivo en OCI</td><td>Esquema CITARI en ATP <code>citarioracle</code>, creado y cargado con <code>make adb-init</code></td><td><span class="tag ok">Listo</span></td></tr>
+<tr><td>Avance 1</td><td>3 o más usuarios con rol y perfiles (sesiones, inactividad, recursos)</td><td>database/oracle/00-admin (tarea P1)</td><td><span class="tag wip">En curso</span></td></tr>
+<tr><td>Avance 1</td><td>Tablas con PK, FK, restricciones e índices</td><td>api-dev/01-tablas.sql; curso en 01-ddl (P2)</td><td><span class="tag wip">En curso</span></td></tr>
+<tr><td>Avance 1</td><td>50 a 150 registros por tabla</td><td>Verificado en ADB con <code>make adb-check</code>: 24 tablas × 50 filas (api-dev/02-seed.sql)</td><td><span class="tag ok">Listo</span></td></tr>
+<tr><td>Avance 1</td><td>Documentación APA</td><td>docs/oracle/informe (P4)</td><td><span class="tag wip">En curso</span></td></tr>
+<tr><td>Final</td><td>Permisos por usuario y auditoría (Unified Auditing)</td><td>Pendiente</td><td><span class="tag wip">En curso</span></td></tr>
+<tr><td>Final</td><td>Encriptación de datos sensibles (TDE de ADB y columnas sensibles)</td><td>TDE por defecto en ADB; columnas pendientes</td><td><span class="tag wip">En curso</span></td></tr>
+<tr><td>Final</td><td>Plan de respaldo y recuperación</td><td>Pendiente</td><td><span class="tag wip">En curso</span></td></tr>
+<tr><td>Final</td><td>Vistas materializadas y desnormalización</td><td>Pendiente (hay 7 vistas normales)</td><td><span class="tag wip">En curso</span></td></tr>
+<tr><td>Final</td><td>Plan de monitoreo</td><td>Pendiente</td><td><span class="tag wip">En curso</span></td></tr>
+<tr><td>Final</td><td>Consultas optimizadas (EXPLAIN PLAN antes y después)</td><td>Pendiente</td><td><span class="tag wip">En curso</span></td></tr>
+<tr><td>Final</td><td>Informe técnico</td><td>docs/oracle/informe</td><td><span class="tag wip">En curso</span></td></tr>
+<tr><td>Soporte</td><td>Infraestructura Docker + ADB y esquema de la app</td><td>docker-compose.adb.yml, Makefile, api-dev/</td><td><span class="tag ok">Listo</span></td></tr>
+</table>
+</section>
+
+<section id="multiagente">
+<h2>7. Desarrollo multi-agente y tokenomics</h2>
+<p>Un orquestador (Opus, sesión principal) piensa, divide, revisa e integra. Los agentes ejecutan con archivos disjuntos, brief común, DoD verificable y reporte de 5 líneas o menos. Los commits solo los hace el desarrollador humano.</p>
+<figure>
+<svg viewBox="0 0 960 300" role="img" aria-label="Olas del desarrollo multi-agente">
+<defs><marker id="b" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#1b1f24"/></marker></defs>
+<rect class="boxf" x="10" y="110" width="150" height="70" rx="8"/><text class="tb" x="85" y="140" text-anchor="middle">Orquestador</text><text class="ts" x="85" y="160" text-anchor="middle">inventario + brief</text>
+<rect class="box" x="260" y="20" width="200" height="50" rx="8"/><text class="t" x="360" y="50" text-anchor="middle">Orquestador: loader + compose</text>
+<rect class="box" x="260" y="90" width="200" height="50" rx="8"/><text class="t" x="360" y="120" text-anchor="middle">Agente: sitio Pages</text>
+<rect class="box" x="260" y="160" width="200" height="50" rx="8"/><text class="t" x="360" y="190" text-anchor="middle">Agente: runbook infra</text>
+<rect class="box" x="260" y="230" width="200" height="50" rx="8"/><text class="t" x="360" y="260" text-anchor="middle">Agente: doc tokenomics</text>
+<text class="ts" x="360" y="14" text-anchor="middle">Ola 2: ejecución en paralelo</text>
+<rect class="boxf" x="560" y="110" width="150" height="70" rx="8"/><text class="tb" x="635" y="140" text-anchor="middle">Verificación</text><text class="ts" x="635" y="160" text-anchor="middle">DoD + revisión</text>
+<rect class="boxf" x="770" y="110" width="170" height="70" rx="8"/><text class="tb" x="855" y="140" text-anchor="middle">Corrección y entrega</text><text class="ts" x="855" y="160" text-anchor="middle">SendMessage al mismo agente</text>
+<path class="ar" marker-end="url(#b)" d="M160,145 H210 V45 H260"/><path class="ar" marker-end="url(#b)" d="M160,145 H210 V115 H260"/><path class="ar" marker-end="url(#b)" d="M160,145 H210 V185 H260"/><path class="ar" marker-end="url(#b)" d="M160,145 H210 V255 H260"/>
+<path class="ar" marker-end="url(#b)" d="M460,45 H510 V145 H560"/><path class="ar" marker-end="url(#b)" d="M460,115 H510 V145"/><path class="ar" marker-end="url(#b)" d="M460,185 H510 V145"/><path class="ar" marker-end="url(#b)" d="M460,255 H510 V145"/>
+<path class="ar" marker-end="url(#b)" d="M710,145 H770"/>
+</svg>
+</figure>
+<p>Olas: 0 inventario, 1 contrato (brief), 2 ejecución paralela, 3 verificación, 4 corrección con SendMessage al mismo agente, 5 entrega.</p>
+<h3>Matriz de modelos</h3>
+<table>
+<tr><th>Tarea</th><th>Modelo</th><th>Por qué</th></tr>
+<tr><td>Mecánica con pasos exactos (mover, renombrar, correr tests, runbooks desde brief)</td><td>Haiku</td><td>El más barato por token; alcanza si no hay que decidir</td></tr>
+<tr><td>Búsqueda e inventario de solo lectura</td><td>Haiku (Explore)</td><td>Lectura acotada</td></tr>
+<tr><td>Redacción con fuente clara, port de código con contrato, UI</td><td>Sonnet</td><td>Calidad/costo</td></tr>
+<tr><td>Diseño, concurrencia, seguridad, integración final</td><td>Opus (orquestador)</td><td>Pocas veces y con alcance acotado</td></tr>
+</table>
+<h3>Datos medidos (18 agentes)</h3>
+<ul>
+<li>Piso aproximado de 25k tokens por agente.</li>
+<li>Haiku: 24-25k en tareas mecánicas. Sonnet: 40-90k en redacción y código.</li>
+<li>Tareas de más de 150k (suites E2E, demo) debieron partirse.</li>
+</ul>
+<h3>Reglas de recalibración</h3>
+<ul>
+<li>Si un agente pasa de 60k tokens, partir la tarea.</li>
+<li>Si Haiku falla 2 veces en un tipo de tarea, subir a Sonnet.</li>
+<li>Si Sonnet usó menos de 4 tool uses en algo mecánico, la próxima va con Haiku.</li>
+</ul>
+<h3>Precisión de costos</h3>
+<p>El precio es lineal por token; no existe un umbral gratis. Haiku es el más barato por token, por eso conviene para tareas con poco contexto (menos de unos 100k tokens) y pasos exactos.</p>
+</section>
+
+<section id="testing">
+<h2>8. Testing</h2>
+<figure>
+<svg viewBox="0 0 640 260" role="img" aria-label="Pirámide de testing">
+<polygon points="320,10 440,80 200,80" class="boxf"/><text class="tb" x="320" y="62" text-anchor="middle">UI</text>
+<polygon points="200,80 440,80 500,150 140,150" class="boxf"/><text class="tb" x="320" y="120" text-anchor="middle">E2E API</text>
+<polygon points="140,150 500,150 560,220 80,220" class="boxf"/><text class="tb" x="320" y="190" text-anchor="middle">Unit</text>
+<text class="t" x="460" y="50">Playwright, 10 specs</text><text class="t" x="520" y="118">pytest caja negra</text><text class="t" x="580" y="188">pytest</text>
+</svg>
+</figure>
+<table>
+<tr><th>Nivel</th><th>Herramienta</th><th>Ubicación</th><th>Comando</th></tr>
+<tr><td>Unit</td><td>pytest</td><td>apps/api</td><td><code>make test-unit</code></td></tr>
+<tr><td>E2E API</td><td>pytest contra la API</td><td>tests/e2e</td><td><code>make test-e2e-adb</code></td></tr>
+<tr><td>UI</td><td>Playwright, 10 specs del user journey</td><td>tests/ui-e2e</td><td><code>npx playwright test</code></td></tr>
+</table>
+<h3>Resultados contra la ADB <code>citarioracle</code> (2026-12-07)</h3>
+<table>
+<tr><th>Verificación</th><th>Resultado</th></tr>
+<tr><td><code>make adb-check</code></td><td>24 tablas × 50 filas; 146 objetos (6 funciones, 13 procedimientos, 7 vistas, 7 triggers, 65 índices, 24 secuencias), 0 inválidos</td></tr>
+<tr><td>Unit (pytest)</td><td>154 / 154</td></tr>
+<tr><td>E2E API (pytest)</td><td>118 / 118 en 3 corridas seguidas</td></tr>
+<tr><td>UI (Playwright)</td><td>10 / 10 en 3 de las últimas 4 corridas</td></tr>
+</table>
+<h3>Lo que destapó la latencia de OCI</h3>
+<ul>
+<li><strong>Bug real corregido:</strong> el frontend cerraba la sesión si <code>/auth/me</code> fallaba por cualquier motivo (incluso un fetch abortado al navegar). Ahora solo un 401 la invalida.</li>
+<li>Tres pruebas ajustadas al comportamiento correcto (404 en slug inexistente, redirección anticipada por sesión vencida, paginación con espera).</li>
+</ul>
+<h3>Listo para testing</h3>
+<ul>
+<li>&#9745; <code>make adb-ping</code> conecta</li>
+<li>&#9745; <code>make adb-init</code> terminó sin errores (3 min 10 s)</li>
+<li>&#9745; <code>make adb-check</code>: conteos correctos y 0 objetos inválidos</li>
+<li>&#9745; <code>make adb-up</code>: <code>/ready</code> responde 200</li>
+<li>&#9745; Frontend y API responden</li>
+<li>&#9745; Wallet y <code>adb.env</code> fuera de git</li>
+</ul>
+</section>
+
+</main>
+</body>
+</html>

@@ -1,23 +1,37 @@
-# Override: API contra Oracle Autonomous Database (OCI) usando wallet.
+# Override: app (api + web) contra Oracle Autonomous Database (OCI) con wallet mTLS.
+# No se levanta ninguna base local. Guía completa: docs/infra-adb-citarioracle.md
 #
-# 1) Descargue el wallet desde OCI y descomprimalo en ./.secrets/oracle-wallet/
-#    (tnsnames.ora, ewallet.pem, cwallet.sso...). .secrets/ esta en .gitignore.
-# 2) Defina en .env: ORACLE_USER, ORACLE_PASSWORD, ORACLE_DSN (alias del
-#    tnsnames.ora, p. ej. citaridb_medium) y ORACLE_WALLET_PASSWORD.
-# 3) docker compose -f docker-compose.yml -f docker-compose.adb.yml up --build api web
+# 1) Wallet descomprimido en ./.secrets/oracle-wallet/ (tnsnames.ora, ewallet.pem, cwallet.sso...).
+# 2) Credenciales en ./.secrets/adb.env (plantilla: .secrets.example/adb.env.example).
+#    .secrets/ esta en .gitignore: nunca se commitea.
+# 3) make adb-ping -> make adb-init -> make adb-check -> make adb-up
 #
-# No se levanta ninguna base local.
+# Equivalente sin make:
+#   docker compose -f docker-compose.yml -f docker-compose.adb.yml --profile tools run --rm adb-init init
+#   docker compose -f docker-compose.yml -f docker-compose.adb.yml up -d --build api web
 
 services:
   api:
+    env_file: ./.secrets/adb.env
     environment:
       DB_DIALECT: oracle
-      ORACLE_USER: ${ORACLE_USER:?defina ORACLE_USER en .env}
-      ORACLE_PASSWORD: ${ORACLE_PASSWORD:?defina ORACLE_PASSWORD en .env}
-      ORACLE_DSN: ${ORACLE_DSN:?defina ORACLE_DSN (alias del tnsnames.ora) en .env}
-      ORACLE_SCHEMA: ${ORACLE_SCHEMA:-CITARI}
       ORACLE_WALLET_DIR: /app/wallet
-      ORACLE_WALLET_PASSWORD: ${ORACLE_WALLET_PASSWORD:-}
     volumes:
       - ./.secrets/oracle-wallet:/app/wallet:ro
     depends_on: !reset []
+
+  # Loader del esquema en ADB con SQLcl oficial (sin instalar SQL Developer).
+  # Solo corre bajo demanda (perfil "tools"): crea CITARI como ADMIN y carga api-dev.
+  adb-init:
+    image: container-registry.oracle.com/database/sqlcl:latest
+    profiles: ["tools"]
+    entrypoint: ["/bin/bash", "/scripts/adb/loader.sh"]
+    command: ["ping"]
+    env_file: ./.secrets/adb.env
+    environment:
+      TNS_ADMIN: /wallet
+    volumes:
+      - ./.secrets/oracle-wallet:/wallet:ro
+      - ./database/oracle/api-dev:/scripts:ro
+    networks:
+      - citari_network

@@ -9,6 +9,15 @@ Requisitos: stack arriba (docker compose up -d db db-init api) y .env en la
 raiz del repo con SQLSERVER_PASSWORD.
 
 Ejecucion: make test-e2e  (o: apps/api/.venv/bin/pytest tests/e2e -q)
+
+Motor de verificacion (variable E2E_DB):
+- sqlserver (default): docker exec sqlcmd contra el contenedor db.
+- oracle: python-oracledb modo thin contra Autonomous Database (esquema
+  CITARI). Credenciales de ORACLE_USER, ORACLE_PASSWORD, ORACLE_DSN y
+  ORACLE_WALLET_PASSWORD (env) o, si faltan, de .secrets/adb.env. Wallet en
+  .secrets/oracle-wallet (o ORACLE_WALLET_DIR). Autocommit activado.
+
+Contra ADB:  E2E_DB=oracle make test-e2e
 """
 
 from __future__ import annotations
@@ -46,12 +55,91 @@ def _sqlserver_password() -> str:
     return "YourStrong!Passw0rd"
 
 
-def run_sql(query: str) -> str:
-    """Ejecuta una query en la base citari via docker exec sqlcmd.
+def dialect() -> str:
+    """Motor de la BD de verificacion: 'sqlserver' (default) u 'oracle'."""
+    d = os.environ.get("E2E_DB", "sqlserver").strip().lower()
+    return "oracle" if d == "oracle" else "sqlserver"
 
-    Devuelve stdout crudo (formato -W separado por espacios). Para queries de
-    un solo valor usar sql_scalar().
+
+def _load_adb_env() -> dict[str, str]:
+    out: dict[str, str] = {}
+    f = REPO_ROOT / ".secrets" / "adb.env"
+    if f.exists():
+        for line in f.read_text().splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            k = k.strip()
+            if k.startswith("export "):
+                k = k[len("export "):].strip()
+            out[k] = v.strip().strip('"').strip("'")
+    return out
+
+
+_oracle_conn = None
+
+
+def _oracle_connection():
+    global _oracle_conn
+    if _oracle_conn is not None:
+        return _oracle_conn
+    import oracledb
+
+    file_env = _load_adb_env()
+
+    def cfg(key: str) -> str:
+        return os.environ.get(key) or file_env.get(key, "")
+
+    wallet = os.environ.get("ORACLE_WALLET_DIR") or str(REPO_ROOT / ".secrets" / "oracle-wallet")
+    conn = oracledb.connect(
+        user=cfg("ORACLE_USER"),
+        password=cfg("ORACLE_PASSWORD"),
+        dsn=cfg("ORACLE_DSN"),
+        config_dir=wallet,
+        wallet_location=wallet,
+        wallet_password=cfg("ORACLE_WALLET_PASSWORD"),
+    )
+    conn.autocommit = True
+    with conn.cursor() as cur:
+        cur.execute("ALTER SESSION SET CURRENT_SCHEMA = CITARI")
+    _oracle_conn = conn
+    return conn
+
+
+def _fmt(v) -> str:
+    if v is None:
+        return "NULL"
+    if isinstance(v, float) and v == int(v):
+        return str(int(v))
+    return str(v)
+
+
+def top1(select_list: str, from_where_order: str) -> str:
+    """SELECT de una fila (TOP 1 / FETCH FIRST 1 ROWS ONLY segun motor)."""
+    if dialect() == "oracle":
+        return f"SELECT {select_list} {from_where_order} FETCH FIRST 1 ROWS ONLY"
+    return f"SELECT TOP 1 {select_list} {from_where_order}"
+
+
+def _run_sql_oracle(query: str) -> str:
+    q = query.strip().rstrip(";").strip()
+    with _oracle_connection().cursor() as cur:
+        cur.execute(q)
+        if q.split(None, 1)[0].upper() not in ("SELECT", "WITH"):
+            return ""
+        rows = cur.fetchall()
+    return "\n".join(" ".join(_fmt(c) for c in row) for row in rows).strip()
+
+
+def run_sql(query: str) -> str:
+    """Ejecuta una query en la BD de verificacion (segun E2E_DB).
+
+    Devuelve filas separadas por \\n y columnas por espacio (NULL como
+    "NULL"). Para queries de un solo valor usar sql_scalar().
     """
+    if dialect() == "oracle":
+        return _run_sql_oracle(query)
     cmd = [
         "docker", "exec", "db",
         "/opt/mssql-tools18/bin/sqlcmd",
@@ -60,9 +148,8 @@ def run_sql(query: str) -> str:
         "-Q", f"SET NOCOUNT ON; {query}",
     ]
     # -b: sin esta bandera, sqlcmd sale con codigo 0 aunque el motor haya
-    # rechazado la sentencia (por ejemplo, una violacion de FK) - el error
-    # queda solo impreso en stdout/stderr, silencioso para quien solo mira
-    # el codigo de salida. Con -b, un error de T-SQL SI produce codigo != 0.
+    # rechazado la sentencia (por ejemplo, una violacion de FK). Con -b, un
+    # error de T-SQL SI produce codigo != 0.
     result = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
     if result.returncode != 0:
         raise RuntimeError(f"sqlcmd fallo: {result.stderr or result.stdout}")
@@ -109,22 +196,25 @@ def bearer(token: str) -> dict[str, str]:
 @pytest.fixture(scope="session")
 def seed_identities() -> dict:
     """Resuelve dinamicamente identidades del seed (emails post-rebrand)."""
-    owner1 = sql_scalar(
-        "SELECT TOP 1 correo FROM duenos_de_dominios_correos "
+    owner1 = sql_scalar(top1(
+        "correo",
+        "FROM duenos_de_dominios_correos "
         "WHERE dueno_id = (SELECT dueno_id FROM duenos_de_dominios WHERE dominio_id = 1) "
-        "ORDER BY dueno_correo_id"
-    )
-    owner2 = sql_scalar(
-        "SELECT TOP 1 correo FROM duenos_de_dominios_correos "
+        "ORDER BY dueno_correo_id",
+    ))
+    owner2 = sql_scalar(top1(
+        "correo",
+        "FROM duenos_de_dominios_correos "
         "WHERE dueno_id = (SELECT dueno_id FROM duenos_de_dominios WHERE dominio_id = 2) "
-        "ORDER BY dueno_correo_id"
-    )
+        "ORDER BY dueno_correo_id",
+    ))
     slug1 = sql_scalar("SELECT slug FROM dominios WHERE dominio_id = 1")
     slug2 = sql_scalar("SELECT slug FROM dominios WHERE dominio_id = 2")
-    superadmin = sql_scalar(
-        "SELECT TOP 1 correo FROM superadmins_correos "
-        "WHERE superadmin_id = 1 ORDER BY superadmin_correo_id"
-    )
+    superadmin = sql_scalar(top1(
+        "correo",
+        "FROM superadmins_correos "
+        "WHERE superadmin_id = 1 ORDER BY superadmin_correo_id",
+    ))
     return {
         "owner1_email": owner1, "owner2_email": owner2,
         "slug1": slug1, "slug2": slug2,
