@@ -204,6 +204,22 @@ Hallazgos corregidos al probar contra ADB (la latencia de OCI destapa carreras q
 - **Bug del frontend:** `useAuth` borraba el token ante *cualquier* error de `/auth/me`; un fetch abortado al navegar rápido deslogueaba al usuario. Ahora solo un 401 invalida la sesión.
 - Tests ajustados a comportamiento correcto: `/public/{slug}/services` con slug inexistente da 404 (desde el fix de seguridad `7128d48`); la redirección por sesión vencida puede ocurrir antes del clic; la paginación espera con reintento a que cambien las filas.
 
+## 6b. Entrega final (P1 a P4) y defensa
+
+Requiere en `.secrets/adb.env`, además de lo de la sección 3, las contraseñas `USR_SUPERADMIN_PASSWORD`, `USR_DUENO_PASSWORD` y `USR_AUDITOR_PASSWORD` (ver la plantilla).
+
+| Comando | Qué hace |
+|---|---|
+| `make adb-entrega-final CONFIRMAR=si` | Corre `adb-init` y luego los 17 pasos de `database/oracle/entrega-final.sh`: carga a 1.500 filas, P1 (perfiles, roles, usuarios, grants, auditoría), P2 (cifrado y redacción), P4 vistas materializadas, P3 optimización y monitoreo, recompilación, export Data Pump y restauración en `CITARI_RESTORE`. Unos 10 minutos. |
+| `make adb-pruebas-final` | Pruebas por usuario de P1 y P2. Los errores ORA- que aparecen son los esperados (accesos negados). |
+| `make adb-sql AS=<usuario> FILE=<ruta>` | Corre un script de `database/oracle/` como ADMIN, CITARI o un USR_*. Ejemplo: `make adb-sql AS=ADMIN FILE=defensa/DEFENSA-ADMIN.sql`. |
+
+Verificación esperada: el paso 15 (`99-recompilar-y-verificar.sql`) muestra 1.500 filas y 0 objetos inválidos; el paso 17 muestra los mismos conteos en `CITARI_RESTORE`.
+
+**No correr las pruebas e2e contra la base de la entrega.** `make test-e2e-adb` y Playwright con la app sobre `citarioracle` insertan negocios y clientes de prueba, y los conteos dejan de dar 1.500. Si pasa, se reconstruye con `make adb-entrega-final CONFIRMAR=si`.
+
+La defensa se corre desde SQL Developer con `database/oracle/defensa/DEFENSA-ADMIN.sql`; la guía está en `database/oracle/defensa/README.md`.
+
 ## 7. Rotar wallet o cambiar de instancia
 
 ### 7.1 Rotar el wallet (misma instancia)

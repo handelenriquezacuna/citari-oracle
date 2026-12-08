@@ -4,7 +4,7 @@
 VENV := apps/api/.venv
 PYTEST := $(VENV)/bin/pytest
 
-.PHONY: up down venv test-unit test-integration test-e2e reports adb-ping adb-init adb-check adb-up adb-down adb-logs test-e2e-adb adb-wallet-pem adb-sql
+.PHONY: up down venv test-unit test-integration test-e2e reports adb-ping adb-init adb-check adb-up adb-down adb-logs test-e2e-adb adb-wallet-pem adb-sql adb-entrega-final adb-pruebas-final
 
 up:
 	docker compose up -d --build db db-init api
@@ -67,6 +67,16 @@ adb-wallet-pem:
 adb-sql:
 	@test -n "$(AS)" -a -n "$(FILE)" || (echo "uso: make adb-sql AS=<ADMIN|CITARI|USR_...> FILE=<ruta bajo database/oracle>" && exit 2)
 	$(ADB_TOOLS) run --rm adb-init run $(AS) $(FILE)
+
+# Entrega final SC-503, todo de cero y en orden (P0 a P4). DESTRUCTIVO: recarga las 24 tablas.
+adb-entrega-final:
+	@test "$(CONFIRMAR)" = si || (echo "Recarga las tablas de CITARI. Ejecute: make adb-entrega-final CONFIRMAR=si" && exit 2)
+	$(MAKE) --no-print-directory adb-init
+	bash database/oracle/entrega-final.sh construir
+
+# Pruebas de permisos (P1) y de seguridad (P2) sobre lo construido.
+adb-pruebas-final:
+	bash database/oracle/entrega-final.sh pruebas
 
 adb-down:
 	$(ADB) down
