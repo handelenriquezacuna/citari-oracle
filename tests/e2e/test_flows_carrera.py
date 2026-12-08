@@ -179,7 +179,7 @@ def test_carrera_doble_reserva_simultanea_sobre_el_mismo_bloque(
     # exactamente una reservacion no cancelada apunta a este bloque.
     active_count = sql_scalar(
         f"SELECT COUNT(*) FROM reservaciones WHERE bloque_disponibilidad_id = {block_id} "
-        "AND estado_reservacion_id <> (SELECT estado_reservacion_id FROM estados_reservaciones WHERE nombre = N'cancelada')"
+        "AND estado_reservacion_id <> (SELECT estado_reservacion_id FROM estados_reservaciones WHERE nombre = 'cancelada')"
     )
     assert active_count == "1", (
         f"iteracion {iteration}: se esperaba exactamente 1 reservacion activa "

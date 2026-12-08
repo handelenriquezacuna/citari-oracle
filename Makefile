@@ -4,7 +4,7 @@
 VENV := apps/api/.venv
 PYTEST := $(VENV)/bin/pytest
 
-.PHONY: up down venv test-unit test-integration test-e2e reports adb-ping adb-init adb-check adb-up adb-down adb-logs
+.PHONY: up down venv test-unit test-integration test-e2e reports adb-ping adb-init adb-check adb-up adb-down adb-logs test-e2e-adb
 
 up:
 	docker compose up -d --build db db-init api
@@ -57,3 +57,7 @@ adb-down:
 
 adb-logs:
 	$(ADB) logs -f api
+
+# Suite pytest caja negra contra la API levantada con adb-up (lecturas de verificacion en ADB).
+test-e2e-adb: venv
+	E2E_DB=oracle $(PYTEST) tests/e2e -q
