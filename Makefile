@@ -4,7 +4,7 @@
 VENV := apps/api/.venv
 PYTEST := $(VENV)/bin/pytest
 
-.PHONY: up down venv test-unit test-integration test-e2e reports adb-ping adb-init adb-check adb-up adb-down adb-logs test-e2e-adb adb-wallet-pem
+.PHONY: up down venv test-unit test-integration test-e2e reports adb-ping adb-init adb-check adb-up adb-down adb-logs test-e2e-adb adb-wallet-pem adb-sql
 
 up:
 	docker compose up -d --build db db-init api
@@ -62,6 +62,11 @@ adb-wallet-pem:
 	  -v "$(CURDIR)/database/oracle/api-dev/adb:/tool:ro" container-registry.oracle.com/database/sqlcl:latest \
 	  -c 'cd /tmp && java -cp "/opt/oracle/sqlcl/lib/*" /tool/SsoToPem.java /wallet /tmp/out.pem && cat /tmp/out.pem > /wallet/ewallet.pem'
 	@chmod 600 .secrets/oracle-wallet/ewallet.pem; grep -c 'BEGIN PRIVATE KEY' .secrets/oracle-wallet/ewallet.pem >/dev/null && echo "ewallet.pem sin contraseña listo; deje ORACLE_WALLET_PASSWORD vacio"
+
+# Ejecuta un script de database/oracle como un usuario: make adb-sql AS=ADMIN FILE=00-admin/001-perfiles.sql
+adb-sql:
+	@test -n "$(AS)" -a -n "$(FILE)" || (echo "uso: make adb-sql AS=<ADMIN|CITARI|USR_...> FILE=<ruta bajo database/oracle>" && exit 2)
+	$(ADB_TOOLS) run --rm adb-init run $(AS) $(FILE)
 
 adb-down:
 	$(ADB) down
