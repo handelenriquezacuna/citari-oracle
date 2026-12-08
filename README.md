@@ -40,6 +40,21 @@ docs/
 apps/                En parking (api, frontend)
 ```
 
+## Levantar todo contra Oracle Autonomous Database (Docker)
+
+Requisitos: Docker Desktop y `make`. Instancia OCI: `citarioracle` (ATP), conexión por wallet mTLS.
+
+```bash
+# 1. Wallet descomprimido en .secrets/oracle-wallet/ y credenciales en .secrets/adb.env
+cp .secrets.example/adb.env.example .secrets/adb.env   # llenar contraseñas (canal privado)
+make adb-ping     # prueba conexión con SQLcl en Docker
+make adb-init     # crea CITARI (ADMIN) y carga database/oracle/api-dev
+make adb-check    # conteos por tabla y objetos inválidos
+make adb-up       # web :3000 + API :8000 contra la ADB
+```
+
+Guía completa: [docs/infra-adb-citarioracle.md](docs/infra-adb-citarioracle.md). Sitio de arquitectura para la defensa: [site/index.html](site/index.html). Método de trabajo con agentes: [docs/arquitectura/multiagente-tokenomics.md](docs/arquitectura/multiagente-tokenomics.md).
+
 ## Documentación
 
 - [database/oracle/README-conexion.md](database/oracle/README-conexion.md): conexión con wallet desde SQL Developer, orden de ejecución y solución de errores comunes.

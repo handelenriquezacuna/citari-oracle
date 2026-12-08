@@ -4,7 +4,7 @@
 VENV := apps/api/.venv
 PYTEST := $(VENV)/bin/pytest
 
-.PHONY: up down venv test-unit test-integration test-e2e reports
+.PHONY: up down venv test-unit test-integration test-e2e reports adb-ping adb-init adb-check adb-up adb-down adb-logs
 
 up:
 	docker compose up -d --build db db-init api
@@ -31,3 +31,29 @@ test-e2e: venv
 
 reports:
 	@ls -la tests/reports/ 2>/dev/null || echo "sin reportes aun"
+
+# --- Oracle Autonomous Database (OCI) con wallet: ver docs/infra-adb-citarioracle.md ---
+# Requiere .secrets/oracle-wallet/ (wallet descomprimido) y .secrets/adb.env.
+ADB := docker compose -f docker-compose.yml -f docker-compose.adb.yml
+# --profile tools es obligatorio en `run`: sin el, Compose 2.34 no inyecta env_file al servicio con perfil.
+ADB_TOOLS := $(ADB) --profile tools
+
+adb-ping:
+	$(ADB_TOOLS) run --rm adb-init ping
+
+adb-init:
+	$(ADB_TOOLS) run --rm adb-init init
+
+adb-check:
+	$(ADB_TOOLS) run --rm adb-init check
+
+adb-up:
+	$(ADB) up -d --build api web
+	@until curl -sf localhost:8000/ready > /dev/null; do sleep 2; done
+	@echo "stack listo contra ADB: web en :3000, API en :8000 (docs en /docs)"
+
+adb-down:
+	$(ADB) down
+
+adb-logs:
+	$(ADB) logs -f api

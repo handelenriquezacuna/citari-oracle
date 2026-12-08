@@ -6,15 +6,15 @@ Todos los superadmins usan la misma contraseña: **Admin123**
 
 Las columnas de nombre son `nombre`, `apellido_1` y `apellido_2` (opcional).
 
-### Miembros del equipo (5 reales)
+### Cuentas del equipo (5)
 
-| Nombre | Apellido 1 | Apellido 2 | Correo | Password |
-|--------|------------|------------|--------|----------|
-| Melannie Yeonsuk | Campos | Arias | melanie.campos@citari.admin | Admin123 |
-| Isaac | Chaves | Zumbado | isaac.chavez@citari.admin | Admin123 |
-| Luna | Delgado | Durango | luna.delgado@citari.admin | Admin123 |
-| Handel Simón | Enriquez | Acuña | handel.enriquez@citari.admin | Admin123 |
-| Jeferson Andrew | Fuentes | García | jeferson.fuentes@citari.admin | Admin123 |
+| Cuenta | Correo | Password |
+|--------|--------|----------|
+| Integrante 1 | melanie.campos@citari.admin | Admin123 |
+| Integrante 2 | isaac.chavez@citari.admin | Admin123 |
+| Integrante 3 | luna.delgado@citari.admin | Admin123 |
+| Integrante 4 | handel.enriquez@citari.admin | Admin123 |
+| Integrante 5 | jeferson.fuentes@citari.admin | Admin123 |
 
 ### Superadmins de prueba (45)
 
