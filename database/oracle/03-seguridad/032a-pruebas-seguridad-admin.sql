@@ -1,6 +1,7 @@
 -- Pruebas de seguridad ejecutadas como ADMIN: cifrado de ADB, bcrypt, TLS, perfil y contrasena debil (prueba 4 y 5).
 -- Lo ejecuta ADMIN. Orden: tras P1 (requiere USR_AUDITOR y los perfiles) y 031-cifrado.sql.
--- Espera errores: WHENEVER SQLERROR CONTINUE. Nunca cambia la contrasena real (el ALTER USER debe fallar).
+-- Espera errores: WHENEVER SQLERROR CONTINUE. La prueba 5 usa un usuario desechable (USR_PRUEBA_P2): nunca toca
+-- la contrasena de un usuario real, y borra el desechable si llegara a crearse.
 SET DEFINE OFF
 SET LINESIZE 200
 SET SERVEROUTPUT ON
@@ -30,9 +31,17 @@ PROMPT == Prueba 4 (cita del Avance 1): perfil con 3 intentos fallidos
 SELECT profile, resource_name, limit FROM dba_profiles
  WHERE profile IN ('PERFIL_ADMINISTRATIVO','PERFIL_OPERATIVO') AND resource_name IN ('FAILED_LOGIN_ATTEMPTS','PASSWORD_LOCK_TIME') ORDER BY 1, 2;
 
-PROMPT == Prueba 5a: contrasena corta. ADB aplica primero su perfil obligatorio (ORA-28219) y la contrasena real NO cambia
-ALTER USER usr_auditor IDENTIFIED BY "debil";
-PROMPT == Prueba 5b: 12 caracteres con mayuscula, minuscula y digito, pero sin caracter especial. La rechaza la funcion del perfil (esperado ORA-28003)
-ALTER USER usr_auditor IDENTIFIED BY "Abcdefghij12";
-PROMPT == Comprobacion: USR_AUDITOR sigue en el perfil y abierto
-SELECT username, profile, account_status FROM dba_users WHERE username = 'USR_AUDITOR';
+PROMPT == Prueba 5a: contrasena corta con el perfil del proyecto (ADB aplica antes su perfil obligatorio: ORA-28219 o ORA-28003)
+CREATE USER usr_prueba_p2 IDENTIFIED BY "debil" PROFILE perfil_administrativo;
+PROMPT == Prueba 5b: 12 caracteres con mayuscula, minuscula y digito, sin caracter especial (esperado ORA-28003 de la funcion del perfil)
+CREATE USER usr_prueba_p2 IDENTIFIED BY "Abcdefghij12" PROFILE perfil_administrativo;
+PROMPT == Comprobacion: el usuario desechable no existe (0 filas) y los usuarios reales siguen abiertos
+SELECT COUNT(*) AS usr_prueba_p2_existe FROM dba_users WHERE username = 'USR_PRUEBA_P2';
+BEGIN
+  FOR r IN (SELECT 1 FROM dba_users WHERE username = 'USR_PRUEBA_P2') LOOP
+    EXECUTE IMMEDIATE 'DROP USER usr_prueba_p2';
+    DBMS_OUTPUT.PUT_LINE('ATENCION: la contrasena debil fue aceptada; usuario desechable borrado.');
+  END LOOP;
+END;
+/
+SELECT username, profile, account_status FROM dba_users WHERE username LIKE 'USR\_%' ESCAPE '\' ORDER BY 1;

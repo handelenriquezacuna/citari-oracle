@@ -1,0 +1,151 @@
+# Evidencias P2 en PROYECTOUFI: seguridad y cifrado
+
+Base: Autonomous Database `PROYECTOUFI` (Oracle 19c, 19.33), servicio `proyectoufi_low`, conexión TLS con el wallet del grupo.
+Fecha de ejecución: 2026-12-08 (UTC). Salidas reales de SQLcl (`sql -S -cloudconfig`), sin editar; solo se quitaron los códigos de color.
+La evidencia anterior, tomada en la base de desarrollo `citarioracle` (23ai), está en `p2-seguridad.md`.
+
+## Resumen de pruebas
+
+| N.o | Prueba | Esperado | Obtenido en PROYECTOUFI | Script |
+|---|---|---|---|---|
+| — | Cifrado en reposo (TDE) y en tránsito | Activo | 7 tablespaces con AES256 (solo `SAMPLESCHEMA` sin cifrar, no tiene datos de Citari); sesión `tcps` | 032a |
+| — | Contraseñas de la app | Hash, no reversible | 50 + 50 filas con prefijo `$2b$` y 60 caracteres (bcrypt) | 032a |
+| — | Aislamiento de la llave | Solo CITARI y ROL_SUPERADMIN ejecutan el paquete; nadie lee la tabla | `CITARI_SEC` con autenticación `NONE`; `ROL_AUDITOR` sin ningún privilegio sobre los objetos de cifrado | 032a |
+| 1 | SELECT directo sobre la columna cifrada | Ilegible | Pendiente de sesión CITARI | 032b |
+| 2 | Descifrar con la función | Dato original | Pendiente de sesión CITARI (5 050 filas cifradas) | 032b |
+| 3 | `USR_AUDITOR` no descifra y ve correo y teléfono redactados | Sin claro | Pendiente de sesión USR_AUDITOR | 032c |
+| 4 | Tres contraseñas incorrectas bloquean la cuenta | Bloqueo | Perfiles con `FAILED_LOGIN_ATTEMPTS = 3` y `PASSWORD_LOCK_TIME = 1`; probado en el Avance 1 | 032a |
+| 5 | Contraseña débil | Rechazo | `"debil"`: ORA-28219 (perfil obligatorio de ADB, menos de 8 bytes). `"Abcdefghij12"`: ORA-28003 de `ORA12C_STRONG_VERIFY_FUNCTION`. Se usó un usuario desechable que no llegó a crearse; los usuarios reales siguen `OPEN` | 032a |
+| 6 | Usuario sin permiso | ORA-01031 | Pendiente de sesión USR_AUDITOR | 032c |
+| 7 | Inyección SQL | Se trata como dato | Pendiente de sesión CITARI | 032b |
+
+## Aplicación (ADMIN): 031, 031b, 031c y 033
+
+```
+[proyectoufi] 031-cifrado.sql como ADMIN (2026-12-08T22:12:20Z)
+PL/SQL procedure successfully completed.
+PL/SQL procedure successfully completed.
+PL/SQL procedure successfully completed.
+Package CITARI_SEC.PKG_CIFRADO compiled
+Package Body CITARI_SEC.PKG_CIFRADO compiled
+Grant succeeded.
+OBJECT_NAME    OBJECT_TYPE     STATUS    
+______________ _______________ _________ 
+PK_LLAVES      INDEX           VALID     
+PKG_CIFRADO    PACKAGE         VALID     
+PKG_CIFRADO    PACKAGE BODY    VALID     
+LLAVES         TABLE           VALID     
+USERNAME      ACCOUNT_STATUS    AUTHENTICATION_TYPE    
+_____________ _________________ ______________________ 
+CITARI_SEC    OPEN              NONE                   
+   LLAVES_REGISTRADAS    BYTES_DE_LLAVE 
+_____________________ _________________ 
+                    1                32 
+[proyectoufi] 031b-cifrado-citari.sql como ADMIN (2026-12-08T22:12:41Z)
+Session altered.
+PL/SQL procedure successfully completed.
+5,050 rows inserted.
+Commit complete.
+Function FN_DESCIFRAR_SENSIBLE compiled
+View V_CLIENTES_SENSIBLES_DESCIFRADO created.
+   FILAS_CIFRADAS 
+_________________ 
+             5050 
+[proyectoufi] 031c-grants-roles.sql como ADMIN (2026-12-08T22:12:55Z)
+OK: grants otorgados a ROL_SUPERADMIN.
+PL/SQL procedure successfully completed.
+GRANTEE           TABLE_NAME                         PRIVILEGE    
+_________________ __________________________________ ____________ 
+CITARI            PKG_CIFRADO                        EXECUTE      
+ROL_SUPERADMIN    PKG_CIFRADO                        EXECUTE      
+ROL_SUPERADMIN    V_CLIENTES_SENSIBLES_DESCIFRADO    SELECT       
+[proyectoufi] 033-redaccion.sql como ADMIN (2026-12-08T22:13:04Z)
+PL/SQL procedure successfully completed.
+OBJECT_NAME           COLUMN_NAME    FUNCTION_TYPE       
+_____________________ ______________ ___________________ 
+CLIENTES_CORREOS      CORREO         REGEXP REDACTION    
+CLIENTES_TELEFONOS    TELEFONO       REGEXP REDACTION    
+OBJECT_NAME           POLICY_NAME               ENABLE    EXPRESSION                                                 
+_____________________ _________________________ _________ __________________________________________________________ 
+CLIENTES_CORREOS      RED_CLIENTES_CORREOS      YES       SYS_CONTEXT('SYS_SESSION_ROLES','ROL_AUDITOR') = 'TRUE'    
+CLIENTES_TELEFONOS    RED_CLIENTES_TELEFONOS    YES       SYS_CONTEXT('SYS_SESSION_ROLES','ROL_AUDITOR') = 'TRUE'    
+```
+
+## 032a-pruebas-seguridad-admin.sql (ADMIN)
+
+```
+[proyectoufi] 032a-pruebas-seguridad-admin.sql como ADMIN (2026-12-08T22:13:21Z)
+== Paso 1: cifrado en reposo de ADB (TDE)
+TABLESPACE_NAME    ENCRYPTED    
+__________________ ____________ 
+DATA               YES          
+DBFS_DATA          YES          
+SAMPLESCHEMA       NO           
+SYSAUX             YES          
+SYSTEM             YES          
+TEMP               YES          
+UNDO_2259D         YES          
+UNDO_C537E         YES          
+8 rows selected. 
+   TS# ENCRYPTIONALG    ENCRYPTEDTS    
+______ ________________ ______________ 
+     0 AES256           YES            
+     1 AES256           YES            
+     4 AES256           YES            
+     5 AES256           YES            
+     6 AES256           YES            
+     9 AES256           YES            
+    10 AES256           YES            
+7 rows selected. 
+== Paso 1: cifrado en transito (TLS) de esta sesion
+PROTOCOLO    AUTENTICACION    
+____________ ________________ 
+tcps         PASSWORD         
+== Paso 2: contrasenas de la app (solo prefijo y longitud, no el hash)
+TABLA                 PREFIJO       LARGO    FILAS 
+_____________________ __________ ________ ________ 
+superadmins           $2b$             60       50 
+duenos_de_dominios    $2b$             60       50 
+== Esquema de la llave: sin login y sin acceso para los roles de P1
+USERNAME      AUTHENTICATION_TYPE    
+_____________ ______________________ 
+CITARI_SEC    NONE                   
+GRANTEE           TABLE_NAME     PRIVILEGE    
+_________________ ______________ ____________ 
+CITARI            PKG_CIFRADO    EXECUTE      
+ROL_SUPERADMIN    PKG_CIFRADO    EXECUTE      
+no rows selected
+== Prueba 4 (cita del Avance 1): perfil con 3 intentos fallidos
+PROFILE                  RESOURCE_NAME            LIMIT    
+________________________ ________________________ ________ 
+PERFIL_ADMINISTRATIVO    FAILED_LOGIN_ATTEMPTS    3        
+PERFIL_ADMINISTRATIVO    PASSWORD_LOCK_TIME       1        
+PERFIL_OPERATIVO         FAILED_LOGIN_ATTEMPTS    3        
+PERFIL_OPERATIVO         PASSWORD_LOCK_TIME       1        
+== Prueba 5a: contrasena corta con el perfil del proyecto (ADB aplica antes su perfil obligatorio: ORA-28219 o ORA-28003)
+Error starting at line : 35 File @ /s/032a-pruebas-seguridad-admin.sql
+In command -
+CREATE USER usr_prueba_p2 IDENTIFIED BY "debil" PROFILE perfil_administrativo
+Error report -
+ORA-28219: password verification failed for mandatory profile
+ORA-20000: password length less than 8 bytes
+Help: https://docs.oracle.com/error-help/db/ora-28219/
+== Prueba 5b: 12 caracteres con mayuscula, minuscula y digito, sin caracter especial (esperado ORA-28003 de la funcion del perfil)
+Error starting at line : 37 File @ /s/032a-pruebas-seguridad-admin.sql
+In command -
+CREATE USER usr_prueba_p2 IDENTIFIED BY "Abcdefghij12" PROFILE perfil_administrativo
+Error report -
+ORA-28003: password verification for the specified password failed
+ORA-20000: password must contain 2 or more uppercase characters
+Help: https://docs.oracle.com/error-help/db/ora-28003/
+== Comprobacion: el usuario desechable no existe (0 filas) y los usuarios reales siguen abiertos
+   USR_PRUEBA_P2_EXISTE 
+_______________________ 
+                      0 
+PL/SQL procedure successfully completed.
+USERNAME          PROFILE                  ACCOUNT_STATUS    
+_________________ ________________________ _________________ 
+USR_AUDITOR       PERFIL_ADMINISTRATIVO    OPEN              
+USR_DUENO         PERFIL_OPERATIVO         OPEN              
+USR_SUPERADMIN    PERFIL_ADMINISTRATIVO    OPEN              
+```

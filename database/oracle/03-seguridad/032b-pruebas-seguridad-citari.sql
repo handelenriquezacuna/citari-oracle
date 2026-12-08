@@ -1,5 +1,5 @@
 -- Pruebas de seguridad como CITARI (la app): SELECT ilegible, descifrado, redaccion transparente e inyeccion SQL (pruebas 1, 2 y 7).
--- Lo ejecuta CITARI. Orden: tras 031b y 033. Las pruebas de escritura hacen ROLLBACK.
+-- Lo ejecuta CITARI (o ADMIN[CITARI] por proxy, ver 030). Orden: tras 031b y 033. Solo lecturas.
 -- Espera errores: WHENEVER SQLERROR CONTINUE.
 SET DEFINE OFF
 SET LINESIZE 200
@@ -30,32 +30,37 @@ SELECT telefono FROM clientes_telefonos ORDER BY cliente_telefono_id FETCH FIRST
 PROMPT == CITARI no puede leer la llave directamente
 SELECT COUNT(*) FROM citari_sec.llaves;
 
-PROMPT == Prueba 7a: texto malicioso en un parametro VARCHAR2 de sp_crear_cliente se guarda como dato
+PROMPT == Prueba 7a: la misma entrada maliciosa, concatenada (vulnerable) frente a variable de enlace (segura)
 DECLARE
-  v_id    NUMBER;
-  v_dom   NUMBER;
-  v_malo  VARCHAR2(100) := q'[x' OR '1'='1' --]';
-  v_n     NUMBER;
-  v_antes NUMBER;
-  v_despues NUMBER;
+  v_malo        VARCHAR2(100) := q'[x' OR '1'='1]';
+  v_concatenado NUMBER;
+  v_enlazado    NUMBER;
+  v_total       NUMBER;
 BEGIN
-  SELECT MIN(dominio_id) INTO v_dom FROM dominios;
-  SELECT COUNT(*) INTO v_antes FROM clientes;
-  sp_crear_cliente(v_dom, 'Prueba', q'[Robert'); DROP TABLE clientes;--]', NULL, v_malo, '88880000', NULL, v_id);
-  SELECT COUNT(*) INTO v_n FROM clientes_correos WHERE correo = v_malo;
-  SELECT COUNT(*) INTO v_despues FROM clientes;
-  DBMS_OUTPUT.PUT_LINE('clientes antes=' || v_antes || ' despues=' || v_despues || ' (solo +1: no se ejecuto como SQL)');
-  DBMS_OUTPUT.PUT_LINE('filas con el correo malicioso literal=' || v_n);
-  FOR r IN (SELECT apellido_1 FROM clientes WHERE cliente_id = v_id) LOOP
-    DBMS_OUTPUT.PUT_LINE('apellido_1 guardado literal=' || r.apellido_1);
-  END LOOP;
-  ROLLBACK;
-  SELECT COUNT(*) INTO v_despues FROM clientes;
-  DBMS_OUTPUT.PUT_LINE('tras ROLLBACK clientes=' || v_despues);
+  SELECT COUNT(*) INTO v_total FROM clientes_correos;
+  -- Antipatron: la entrada se pega al texto SQL y cambia la logica del WHERE.
+  EXECUTE IMMEDIATE 'SELECT COUNT(*) FROM clientes_correos WHERE correo = ''' || v_malo || ''''
+    INTO v_concatenado;
+  -- Patron usado por el proyecto: variable de enlace, la entrada es solo un valor.
+  EXECUTE IMMEDIATE 'SELECT COUNT(*) FROM clientes_correos WHERE correo = :correo'
+    INTO v_enlazado USING v_malo;
+  DBMS_OUTPUT.PUT_LINE('total de correos            = ' || v_total);
+  DBMS_OUTPUT.PUT_LINE('concatenado (inyectado)     = ' || v_concatenado || '  <- devuelve todas las filas');
+  DBMS_OUTPUT.PUT_LINE('variable de enlace (segura) = ' || v_enlazado || '  <- busca el texto literal');
 END;
 /
 
-PROMPT == Prueba 7b: texto malicioso donde se espera un NUMBER se rechaza por tipo (ORA-01722)
-SELECT fn_dominio_activo('1 OR 1=1; DROP TABLE clientes') FROM dual;
+PROMPT == Prueba 7b: SQL estatico de PL/SQL con texto de DROP TABLE como valor: se busca literal, no se ejecuta
+DECLARE
+  v_malo VARCHAR2(100) := q'[Robert'); DROP TABLE clientes;--]';
+  v_n    NUMBER;
+BEGIN
+  SELECT COUNT(*) INTO v_n FROM clientes WHERE apellido_1 = v_malo;
+  DBMS_OUTPUT.PUT_LINE('coincidencias con el texto malicioso = ' || v_n);
+END;
+/
+
+PROMPT == Prueba 7c: texto malicioso donde se espera un NUMBER se rechaza por tipo (ORA-01722)
+SELECT COUNT(*) FROM clientes WHERE cliente_id = TO_NUMBER('1 OR 1=1; DROP TABLE clientes');
 PROMPT == La tabla clientes sigue intacta
 SELECT COUNT(*) AS clientes FROM clientes;

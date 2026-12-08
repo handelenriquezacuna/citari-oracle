@@ -1,5 +1,5 @@
 -- Prueba complementaria como USR_SUPERADMIN: descifra por la vista y ve correo/telefono en claro.
--- Lo ejecuta USR_SUPERADMIN. Orden: tras 031c y 033.
+-- Lo ejecuta USR_SUPERADMIN (o ADMIN[USR_SUPERADMIN] por proxy, ver 030). Orden: tras 031c y 033.
 -- Espera errores: WHENEVER SQLERROR CONTINUE.
 SET DEFINE OFF
 SET LINESIZE 200
