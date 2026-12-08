@@ -4,324 +4,329 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Citari | Defensa SC-503</title>
+<meta name="description" content="Citari: plataforma multi-tenant de reservas sobre Oracle Autonomous Database. Arquitectura, modelo de datos, seguridad, operación y procedimientos.">
 <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
 <nav>
 <b>Citari</b>
-<a href="#portada">1. Portada</a>
-<a href="#arquitectura">2. Arquitectura</a>
-<a href="#docker">3. Infraestructura Docker</a>
-<a href="#bd">4. Base de datos</a>
-<a href="#entrega-final">5. Entrega final</a>
-<a href="#defensa">6. Defensa</a>
-<a href="#procedimiento">7. Procedimiento</a>
-<a href="#requisitos">8. Requisitos del curso</a>
-<a href="#multiagente">9. Multi-agente y tokens</a>
-<a href="#testing">10. Testing</a>
+<small>El producto</small>
+<a href="#producto">1. Qué es Citari</a>
+<a href="#recorridos">2. Cómo se usa</a>
+<small>Cómo está hecho</small>
+<a href="#arquitectura">3. Arquitectura</a>
+<a href="#reserva">4. Una reserva, de punta a punta</a>
+<a href="#datos">5. El modelo de datos</a>
+<small>Cómo se protege y se opera</small>
+<a href="#seguridad">6. Seguridad en capas</a>
+<a href="#operacion">7. Monitoreo y rendimiento</a>
+<a href="#continuidad">8. Respaldos y reportes</a>
+<a href="#relaciones">9. Cómo encajan las piezas</a>
+<small>Cómo se corre</small>
+<a href="#infra">10. Infraestructura</a>
+<a href="#procedimientos">11. Scripts y procedimientos</a>
+<a href="#estrategia">12. Decisiones y siguientes pasos</a>
 </nav>
 <main>
 
-<section id="portada">
+<section id="producto">
 <h1>Citari</h1>
-<p class="lead">Plataforma multi-tenant de reservas (citas) para negocios de servicios.</p>
-<p>Curso <b>SC-503 Administración de Bases de Datos</b> (Fidélitas). Defensa del proyecto sobre Oracle Autonomous Database en OCI.</p>
-<h3>Problema que resuelve</h3>
-<p>Barberías, salones, spas, veterinarias y clínicas pequeñas gestionan sus citas a mano. Citari da a cada negocio (tenant) su propio espacio para configurar servicios, localidades y horarios, y permite que los clientes finales reserven sin iniciar sesión y consulten, cancelen o reagenden con un código de tracking. Varios negocios comparten la plataforma, pero cada uno ve únicamente sus datos.</p>
+<p class="lead">Reservas en línea para negocios de servicios pequeños, con una base de datos que protege la agenda, los datos de los clientes y la continuidad del negocio.</p>
+<p>Barberías, salones, spas, veterinarias y clínicas pequeñas todavía agendan por WhatsApp, por teléfono o en una libreta. Eso genera turnos dobles, clientes que no llegan y ninguna información para decidir. Citari le da a cada negocio su propio espacio: publica sus servicios, sedes y horarios, y sus clientes reservan solos desde un enlace, sin crear cuenta. Con un código de rastreo, el cliente consulta, cancela o reagenda su cita.</p>
+<p>Varios negocios comparten la misma plataforma y la misma base de datos, pero cada uno ve únicamente lo suyo. Ese es el modelo <b>multi-tenant</b>: un solo sistema que se mantiene una vez y sirve a muchos negocios, con el costo de cada uno repartido entre todos.</p>
+<div class="kpis">
+<div class="kpi"><b>24</b><span>tablas en el modelo, 31 relaciones</span></div>
+<div class="kpi"><b>1.500</b><span>filas de datos de ejemplo</span></div>
+<div class="kpi"><b>26</b><span>funciones, procedimientos y triggers con la lógica del negocio</span></div>
+<div class="kpi"><b>3</b><span>capas que impiden la doble reserva</span></div>
+<div class="kpi"><b>4.053 → 67</b><span>lecturas por consulta tras optimizar el listado de reservas</span></div>
+</div>
 <div class="grid">
-<div class="card"><h4>Frontend</h4><p>Next.js 15 (apps/frontend)</p></div>
-<div class="card"><h4>API</h4><p>FastAPI + python-oracledb thin (apps/api)</p></div>
-<div class="card"><h4>Base de datos</h4><p>Oracle Autonomous Transaction Processing en OCI, esquema <code>CITARI</code></p></div>
+<div class="card"><h4>Frontend</h4><p>Next.js 15. Página pública de reservas por negocio, panel privado del dueño y seguimiento por código.</p></div>
+<div class="card"><h4>API</h4><p>FastAPI con python-oracledb en modo thin. Es la única capa que habla con la base.</p></div>
+<div class="card"><h4>Base de datos</h4><p>Oracle Autonomous Transaction Processing en OCI, versión 26ai (23.26), esquema <code>CITARI</code>.</p></div>
+</div>
+</section>
+
+<section id="recorridos">
+<h2>2. Cómo se usa: tres actores, tres recorridos</h2>
+<div class="two">
+<div>
+<h3>El cliente final</h3>
+<ol class="flow">
+<li><b>Entra al enlace del negocio</b><code>/book/&lt;slug&gt;</code>: ve servicios, sedes y turnos libres.</li>
+<li><b>Elige y deja sus datos</b>Nombre, correo y teléfono. No necesita cuenta.</li>
+<li><b>Recibe un código de rastreo</b>Lo genera la base al crear la reserva.</li>
+<li><b>Gestiona su cita</b>Con <code>/track/&lt;código&gt;</code> consulta, cancela o reagenda. Al cancelar, el turno vuelve a quedar libre.</li>
+</ol>
+</div>
+<div>
+<h3>El dueño del negocio</h3>
+<ol class="flow">
+<li><b>Configura su negocio</b>Servicios, categorías, sedes, horarios y bloques de disponibilidad.</li>
+<li><b>Atiende su agenda</b>Confirma, completa o cancela reservas desde el panel.</li>
+<li><b>Lee sus reportes</b>Reservas por estado y mes, servicios más pedidos.</li>
+</ol>
+<h3>El superadmin de la plataforma</h3>
+<ol class="flow">
+<li><b>Da de alta negocios</b>Crea el dominio y su dueño.</li>
+<li><b>Activa o suspende</b>Un negocio suspendido no recibe reservas: lo valida la base.</li>
+<li><b>Revisa la bitácora</b>Cada acción importante queda registrada.</li>
+</ol>
+</div>
 </div>
 </section>
 
 <section id="arquitectura">
-<h2>2. Arquitectura</h2>
+<h2>3. Arquitectura</h2>
+<p>Tres capas con responsabilidades separadas. El navegador nunca toca la base; la API es la única que tiene credenciales; la base guarda los datos y además hace cumplir las reglas del negocio.</p>
 <figure>
 <svg viewBox="0 0 980 330" role="img" aria-label="Diagrama de arquitectura de Citari">
 <defs><marker id="a" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#1b1f24"/></marker></defs>
 <rect class="wrap" x="150" y="20" width="330" height="200" rx="10"/>
-<text class="ts" x="162" y="40">Docker Compose (docker-compose.yml + .adb.yml)</text>
-<rect class="box" x="10" y="95" width="120" height="60" rx="8"/><text class="tb" x="70" y="122" text-anchor="middle">Navegador</text><text class="ts" x="70" y="140" text-anchor="middle">usuario</text>
+<text class="ts" x="162" y="40">Docker Compose</text>
+<rect class="box" x="10" y="95" width="120" height="60" rx="8"/><text class="tb" x="70" y="122" text-anchor="middle">Navegador</text><text class="ts" x="70" y="140" text-anchor="middle">cliente o dueño</text>
 <rect class="boxf" x="170" y="95" width="130" height="60" rx="8"/><text class="tb" x="235" y="122" text-anchor="middle">Next.js</text><text class="ts" x="235" y="140" text-anchor="middle">:3000</text>
-<rect class="boxf" x="330" y="95" width="130" height="60" rx="8"/><text class="tb" x="395" y="122" text-anchor="middle">FastAPI</text><text class="ts" x="395" y="140" text-anchor="middle">:8000</text>
-<rect class="box" x="520" y="95" width="130" height="60" rx="8"/><text class="tb" x="585" y="118" text-anchor="middle">python-oracledb</text><text class="ts" x="585" y="138" text-anchor="middle">modo thin</text>
-<rect class="box" x="690" y="95" width="100" height="60" rx="8"/><text class="tb" x="740" y="118" text-anchor="middle">mTLS</text><text class="ts" x="740" y="138" text-anchor="middle">wallet :1522</text>
-<rect class="boxf" x="830" y="60" width="140" height="130" rx="8"/><text class="tb" x="900" y="95" text-anchor="middle">Oracle ATP</text><text class="t" x="900" y="118" text-anchor="middle">citarioracle_tp</text><text class="ts" x="900" y="140" text-anchor="middle">esquema CITARI</text><text class="ts" x="900" y="160" text-anchor="middle">OCI</text>
+<rect class="boxf" x="330" y="95" width="130" height="60" rx="8"/><text class="tb" x="395" y="122" text-anchor="middle">FastAPI</text><text class="ts" x="395" y="140" text-anchor="middle">/api/v1</text>
+<rect class="box" x="520" y="95" width="130" height="60" rx="8"/><text class="tb" x="585" y="118" text-anchor="middle">Pool oracledb</text><text class="ts" x="585" y="138" text-anchor="middle">modo thin</text>
+<rect class="box" x="690" y="95" width="100" height="60" rx="8"/><text class="tb" x="740" y="118" text-anchor="middle">TCPS</text><text class="ts" x="740" y="138" text-anchor="middle">wallet :1522</text>
+<rect class="boxf" x="830" y="60" width="140" height="130" rx="8"/><text class="tb" x="900" y="95" text-anchor="middle">Oracle ADB</text><text class="t" x="900" y="118" text-anchor="middle">citarioracle_tp</text><text class="ts" x="900" y="140" text-anchor="middle">esquema CITARI</text><text class="ts" x="900" y="160" text-anchor="middle">OCI</text>
 <path class="ar" marker-end="url(#a)" d="M130,125 H170"/><path class="ar" marker-end="url(#a)" d="M300,125 H330"/><path class="ar" marker-end="url(#a)" d="M460,125 H520"/><path class="ar" marker-end="url(#a)" d="M650,125 H690"/><path class="ar" marker-end="url(#a)" d="M790,125 H830"/>
-<rect class="boxf" x="500" y="250" width="200" height="60" rx="8"/><text class="tb" x="600" y="276" text-anchor="middle">Contenedor SQLcl (adb-init)</text><text class="ts" x="600" y="296" text-anchor="middle">loader del esquema (perfil init)</text>
+<text class="ts" x="185" y="85">JSON</text><text class="ts" x="500" y="85">SQL y PL/SQL</text>
+<rect class="boxf" x="500" y="250" width="200" height="60" rx="8"/><text class="tb" x="600" y="276" text-anchor="middle">SQLcl (adb-init)</text><text class="ts" x="600" y="296" text-anchor="middle">carga y scripts de administración</text>
 <path class="ar" marker-end="url(#a)" d="M700,280 H900 V190" stroke-dasharray="6 4"/>
-<text class="ts" x="760" y="272">carga 01-06 como CITARI</text>
+<text class="ts" x="740" y="272">como ADMIN, CITARI o USR_*</text>
 </svg>
 </figure>
-<table>
-<tr><th>Capa</th><th>Responsabilidad</th></tr>
-<tr><td>Navegador</td><td>Panel privado del dueño y página pública de reservas.</td></tr>
-<tr><td>Next.js :3000</td><td>Frontend (App Router). Habla JSON camelCase con la API.</td></tr>
-<tr><td>FastAPI :8000</td><td>Routers, servicios y repositorios; único lugar con SQL. Traduce español (BD) a camelCase. Expone <code>/ready</code> y <code>/docs</code>.</td></tr>
-<tr><td>python-oracledb thin</td><td>Pool de conexiones sin Oracle Client; fija <code>CURRENT_SCHEMA</code> y zona horaria UTC por sesión.</td></tr>
-<tr><td>mTLS con wallet</td><td>Conexión cifrada y autenticada con el wallet descargado de OCI, puerto 1522.</td></tr>
-<tr><td>Oracle ATP</td><td>Instancia <code>citarioracle</code>, alias OLTP <code>citarioracle_tp</code>; la lógica vive en PL/SQL.</td></tr>
-<tr><td>Docker Compose</td><td>Envuelve front y api; sin base local. SQLcl es el loader.</td></tr>
-</table>
+<div class="scroll"><table>
+<tr><th>Capa</th><th>Qué hace</th><th>Por qué así</th></tr>
+<tr><td>Next.js</td><td>Páginas públicas, panel del dueño y seguimiento. Habla JSON con la API.</td><td>El frontend no conoce la base: se puede rehacer sin tocar los datos.</td></tr>
+<tr><td>FastAPI</td><td>Routers (HTTP) → servicios (reglas de la aplicación) → repositorios (el único lugar con SQL). Emite y valida tokens JWT; las contraseñas de los usuarios de la app se guardan con bcrypt.</td><td>Cada capa tiene una sola razón para cambiar. El SQL está concentrado y se revisa en un solo lugar.</td></tr>
+<tr><td>Pool python-oracledb</td><td>Mantiene conexiones abiertas. Al abrir cada sesión fija <code>CURRENT_SCHEMA = CITARI</code> y la zona horaria UTC.</td><td>Abrir una conexión a la nube es caro; el pool la reutiliza. El modo thin no necesita instalar Oracle Client.</td></tr>
+<tr><td>TCPS con wallet</td><td>Conexión cifrada con TLS y autenticada en los dos sentidos (mTLS) con el wallet de OCI.</td><td>Sin el wallet no se puede ni intentar el login: es una primera barrera antes de la contraseña.</td></tr>
+<tr><td>Oracle ADB</td><td>Datos, restricciones, procedimientos, triggers y vistas. Cifra el disco, respalda y aplica parches sola.</td><td>Las reglas críticas viven junto a los datos: valen para cualquier cliente que se conecte, no solo para la API.</td></tr>
+</table></div>
 </section>
 
-<section id="docker">
-<h2>3. Infraestructura Docker</h2>
-<table>
-<tr><th>Servicio</th><th>Archivo</th><th>Función</th></tr>
-<tr><td><code>web</code></td><td>docker-compose.yml</td><td>Next.js en :3000</td></tr>
-<tr><td><code>api</code></td><td>docker-compose.yml + docker-compose.adb.yml</td><td>FastAPI en :8000; el override monta el wallet y usa <code>DB_DIALECT=oracle</code> con las variables de <code>.secrets/adb.env</code></td></tr>
-<tr><td><code>adb-init</code></td><td>docker-compose.adb.yml</td><td>Imagen oficial SQLcl; crea <code>CITARI</code> (como ADMIN) y carga los scripts 01-06 de <code>database/oracle/api-dev/</code></td></tr>
-</table>
-<h3>Targets de make (desde la raíz)</h3>
-<table>
-<tr><th>Comando</th><th>Qué hace</th></tr>
-<tr><td><code>make adb-ping</code></td><td>Prueba la conexión con SQLcl en Docker como CITARI (o ADMIN si CITARI no existe)</td></tr>
-<tr><td><code>make adb-init</code></td><td>Crea CITARI y carga 01-06; idempotente (01 borra y recrea tablas)</td></tr>
-<tr><td><code>make adb-check</code></td><td>Conteos por tabla y objetos inválidos</td></tr>
-<tr><td><code>make adb-up</code></td><td>Levanta api y web con ambos compose y espera <code>/ready</code></td></tr>
-<tr><td><code>make adb-down</code></td><td>Baja api y web</td></tr>
-<tr><td><code>make adb-sql AS=&lt;usuario&gt; FILE=&lt;ruta&gt;</code></td><td>Corre cualquier script de <code>database/oracle/</code> con SQLcl como ADMIN, CITARI o un USR_*</td></tr>
-<tr><td><code>make adb-entrega-final CONFIRMAR=si</code></td><td>Reconstruye desde cero la base de la entrega: esquema, 1.500 filas, P1 a P4, recompilación, respaldo y restauración (17 pasos)</td></tr>
-<tr><td><code>make adb-pruebas-final</code></td><td>Corre las pruebas por usuario de P1 y P2 (permisos, auditoría, cifrado, redacción)</td></tr>
-<tr><td><code>make test-e2e</code></td><td>pytest caja negra contra la API (tests/e2e)</td></tr>
-<tr><td><code>cd tests/ui-e2e &amp;&amp; npx playwright test</code></td><td>Specs Playwright del user journey</td></tr>
-</table>
-<p>URLs: frontend <code>http://localhost:3000</code>, API <code>http://localhost:8000</code> (<code>/ready</code>, <code>/docs</code>).</p>
-</section>
-
-<section id="bd">
-<h2>4. Base de datos</h2>
-<p>Esquema <b>CITARI</b> en Oracle ATP, creado por ADMIN con <code>00-crear-usuario-citari.sql</code>. 24 tablas agrupadas por dominio (fuente: <code>database/diagrams/MODELO-RELACIONAL.md</code>), con 31 relaciones.</p>
-<div class="grid">
-<div class="card"><h4>Catálogos (4)</h4><p>tipos_negocios, estados_dominios, estados_reservaciones, direcciones</p></div>
-<div class="card"><h4>Superadmins (2)</h4><p>superadmins, superadmins_correos</p></div>
-<div class="card"><h4>Dominios y dueños (6)</h4><p>dominios, dominios_correos, dominios_telefonos, duenos_de_dominios, duenos_de_dominios_correos, duenos_de_dominios_telefonos</p></div>
-<div class="card"><h4>Clientes (3)</h4><p>clientes, clientes_correos, clientes_telefonos</p></div>
-<div class="card"><h4>Servicios (2)</h4><p>categorias_servicios, servicios</p></div>
-<div class="card"><h4>Localidades y horarios (4)</h4><p>localidades, localidades_telefonos, horarios, bloques_de_disponibilidad</p></div>
-<div class="card"><h4>Reservaciones (2)</h4><p>reservaciones, codigos_de_rastreos</p></div>
-<div class="card"><h4>Auditoría (1)</h4><p>registros</p></div>
-</div>
-<h3>Objetos PL/SQL</h3>
-<table>
-<tr><th>Tipo</th><th>Cantidad</th><th>Archivo</th></tr>
-<tr><td>Funciones</td><td>7</td><td>03-funciones.sql (+1 de descifrado en 03-seguridad)</td></tr>
-<tr><td>Vistas</td><td>10</td><td>04-vistas.sql (+1 de descifrado y 2 PERF_ de P3)</td></tr>
-<tr><td>Vistas materializadas</td><td>2</td><td>05-respaldos-mv/051</td></tr>
-<tr><td>Procedimientos almacenados</td><td>13</td><td>05-procedimientos.sql</td></tr>
-<tr><td>Triggers (tracking, auditoría, liberar bloques)</td><td>7</td><td>06-triggers.sql</td></tr>
-</table>
-<p>Regla de diseño: escrituras vía procedimientos, lecturas vía vistas; los triggers generan el código de rastreo, la auditoría y la liberación de bloques de forma automática.</p>
-<h3>Seguridad del wallet</h3>
-<ul>
-<li>Conexión mTLS con wallet; el wallet se descomprime en <code>.secrets/oracle-wallet/</code> (ignorado por git).</li>
-<li>Credenciales solo en <code>.secrets/adb.env</code> (ignorado por git); plantilla en <code>.secrets.example/</code>.</li>
-<li>La contraseña del wallet es necesaria para que python-oracledb thin lea <code>ewallet.pem</code>.</li>
-<li>La API usa el usuario <code>CITARI</code>; <code>ADMIN</code> solo lo usa el loader.</li>
-</ul>
-</section>
-
-<section id="entrega-final">
-<h2>5. Entrega final: seguridad y operación de la base</h2>
-<p>Sobre el esquema del Avance 1 se agregaron cuatro capas, una por integrante. Todas viven en <code>database/oracle/</code> y se reconstruyen en orden con <code>make adb-entrega-final CONFIRMAR=si</code>.</p>
-<figure>
-<svg viewBox="0 0 980 380" role="img" aria-label="Capas de seguridad y operación de la base Citari">
-<defs><marker id="c" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#1b1f24"/></marker></defs>
-<text class="ts" x="10" y="18">Usuarios y roles (P1)</text>
-<rect class="box" x="10" y="30" width="190" height="56" rx="8"/><text class="tb" x="105" y="54" text-anchor="middle">USR_SUPERADMIN</text><text class="ts" x="105" y="72" text-anchor="middle">ROL_SUPERADMIN</text>
-<rect class="box" x="10" y="100" width="190" height="56" rx="8"/><text class="tb" x="105" y="124" text-anchor="middle">USR_DUENO</text><text class="ts" x="105" y="142" text-anchor="middle">ROL_DUENO_DOMINIO</text>
-<rect class="box" x="10" y="170" width="190" height="56" rx="8"/><text class="tb" x="105" y="194" text-anchor="middle">USR_AUDITOR</text><text class="ts" x="105" y="212" text-anchor="middle">ROL_AUDITOR</text>
-<rect class="box" x="10" y="240" width="190" height="56" rx="8"/><text class="tb" x="105" y="264" text-anchor="middle">API (CITARI)</text><text class="ts" x="105" y="282" text-anchor="middle">dueño de los objetos</text>
-<rect class="boxf" x="250" y="170" width="120" height="56" rx="8"/><text class="tb" x="310" y="194" text-anchor="middle">Redacción</text><text class="ts" x="310" y="212" text-anchor="middle">DBMS_REDACT</text>
-<rect class="wrap" x="420" y="30" width="250" height="266" rx="10"/>
-<text class="tb" x="545" y="54" text-anchor="middle">Esquema CITARI</text>
-<text class="t" x="545" y="84" text-anchor="middle">24 tablas, 1.500 filas</text>
-<text class="t" x="545" y="110" text-anchor="middle">clientes_datos_sensibles (RAW)</text>
-<text class="t" x="545" y="136" text-anchor="middle">2 vistas materializadas (P4)</text>
-<text class="t" x="545" y="162" text-anchor="middle">PERF_* 100.000 filas (P3)</text>
-<text class="t" x="545" y="188" text-anchor="middle">índice ix_perf_reserv_dom_fecha</text>
-<text class="ts" x="545" y="222" text-anchor="middle">TDE AES256 en reposo</text>
-<text class="ts" x="545" y="242" text-anchor="middle">TCPS con wallet en tránsito</text>
-<rect class="boxf" x="740" y="30" width="230" height="64" rx="8"/><text class="tb" x="855" y="56" text-anchor="middle">CITARI_SEC (P2)</text><text class="ts" x="855" y="76" text-anchor="middle">llave AES-256 y PKG_CIFRADO</text>
-<rect class="boxf" x="740" y="120" width="230" height="64" rx="8"/><text class="tb" x="855" y="146" text-anchor="middle">Unified Auditing (P1)</text><text class="ts" x="855" y="166" text-anchor="middle">4 políticas POL_CITARI_*</text>
-<rect class="boxf" x="740" y="210" width="230" height="64" rx="8"/><text class="tb" x="855" y="236" text-anchor="middle">Data Pump cifrado (P4)</text><text class="ts" x="855" y="256" text-anchor="middle">DATA_PUMP_DIR</text>
-<rect class="boxf" x="740" y="300" width="230" height="64" rx="8"/><text class="tb" x="855" y="326" text-anchor="middle">CITARI_RESTORE (P4)</text><text class="ts" x="855" y="346" text-anchor="middle">copia restaurada, bloqueada</text>
-<rect class="box" x="420" y="316" width="250" height="48" rx="8"/><text class="tb" x="545" y="338" text-anchor="middle">Monitoreo (P3)</text><text class="ts" x="545" y="355" text-anchor="middle">v$session, v$sql, dba_segments</text>
-<path class="ar" marker-end="url(#c)" d="M200,58 H420"/>
-<path class="ar" marker-end="url(#c)" d="M200,128 H420"/>
-<path class="ar" marker-end="url(#c)" d="M200,198 H250"/><path class="ar" marker-end="url(#c)" d="M370,198 H420"/>
-<path class="ar" marker-end="url(#c)" d="M200,268 H420"/>
-<path class="ar" marker-end="url(#c)" d="M670,70 H740"/>
-<path class="ar" marker-end="url(#c)" d="M670,152 H740" stroke-dasharray="6 4"/>
-<path class="ar" marker-end="url(#c)" d="M670,242 H740"/>
-<path class="ar" marker-end="url(#c)" d="M855,274 V300"/>
-<path class="ar" marker-end="url(#c)" d="M545,296 V316" stroke-dasharray="6 4"/>
-</svg>
-</figure>
-<div class="grid">
-<div class="card"><h4>P1 · Usuarios y auditoría</h4><p>Dos perfiles (administrativo y operativo) con bloqueo al tercer intento fallido, límite de sesiones e inactividad. Tres roles con mínimo privilegio. Cuatro políticas de Unified Auditing: logins fallidos, DDL, uso de privilegios y lectura de tablas sensibles. <b>Para qué sirve:</b> cada persona solo puede hacer lo suyo, y cada intento, permitido o negado, queda registrado.</p></div>
-<div class="card"><h4>P2 · Seguridad de los datos</h4><p>TDE y TCPS que ya trae ADB, contraseñas de la app con bcrypt, documento de identidad cifrado con AES-256 y llave guardada fuera de CITARI, y redacción de correos y teléfonos para el auditor. <b>Para qué sirve:</b> aunque alguien lea la tabla, no ve el dato; y el auditor revisa sin exponer datos personales.</p></div>
-<div class="card"><h4>P3 · Monitoreo y optimización</h4><p>Consultas de disponibilidad, desempeño y capacidad con umbrales, y una copia de 100.000 filas para medir. Un índice compuesto bajó el listado de reservas de 4.053 a 67 lecturas lógicas. <b>Para qué sirve:</b> saber cuándo la base se degrada y probar que una mejora funciona antes de aplicarla.</p></div>
-<div class="card"><h4>P4 · Respaldo y vistas materializadas</h4><p>Export Data Pump cifrado, importado en <code>CITARI_RESTORE</code> con conteos iguales tabla por tabla, y una tabla recuperada después de borrarla. Dos vistas materializadas para reportes. <b>Para qué sirve:</b> demostrar que el respaldo se puede restaurar, y servir reportes sin recalcular joins.</p></div>
-</div>
-<h3>Scripts por integrante</h3>
-<table>
-<tr><th>Parte</th><th>Carpeta</th><th>Corre como</th><th>Evidencia</th></tr>
-<tr><td>P1</td><td><code>00-admin/001-007</code></td><td>ADMIN; pruebas como cada USR_*</td><td><code>docs/oracle/evidencias/final/p1-usuarios-auditoria.md</code></td></tr>
-<tr><td>P2</td><td><code>03-seguridad/031-033</code></td><td>ADMIN y CITARI; pruebas por usuario</td><td><code>p2-seguridad.md</code></td></tr>
-<tr><td>P3</td><td><code>04-monitoreo/041-043</code></td><td>ADMIN (vistas v$) y CITARI</td><td><code>p3-monitoreo.md</code></td></tr>
-<tr><td>P4</td><td><code>05-respaldos-mv/051-053</code></td><td>CITARI (MV) y ADMIN (Data Pump)</td><td><code>p4-respaldos.md</code>, <code>p4-mv.md</code></td></tr>
-<tr><td>Integración</td><td><code>99-recompilar-y-verificar.sql</code>, <code>entrega-final.sh</code></td><td>CITARI</td><td>0 objetos inválidos, 1.500 filas</td></tr>
-</table>
-</section>
-
-<section id="defensa">
-<h2>6. Defensa en SQL Developer</h2>
-<p>Un solo script recorre todo el proyecto: <code>database/oracle/defensa/DEFENSA-ADMIN.sql</code>. Se abre en la conexión ADMIN (Cloud Wallet, servicio <code>citarioracle_tp</code>) y se ejecuta con F5. No cambia datos: la prueba de escritura termina en ROLLBACK y el índice que se apaga vuelve a quedar visible.</p>
-<table>
-<tr><th>Sección</th><th>Qué muestra</th><th>Resultado esperado</th></tr>
-<tr><td>1. ¿Dónde estamos?</td><td>Versión, protocolo y los tres esquemas</td><td>TCPS; CITARI, CITARI_SEC, CITARI_RESTORE</td></tr>
-<tr><td>2. Modelo y datos</td><td>Conteo por tabla, una reserva completa, restricciones, objetos y la doble reserva</td><td>24 tablas, 1.500 filas, 0 inválidos, ORA-00001 a propósito</td></tr>
-<tr><td>3. Usuarios y auditoría</td><td>Perfiles, cuentas, matriz de permisos, políticas y pista de auditoría</td><td>4 políticas POL_CITARI activas</td></tr>
-<tr><td>4. Seguridad</td><td>TDE, hashes bcrypt, llave en CITARI_SEC, dato cifrado y descifrado, redacción</td><td>Bytes ilegibles y su valor original por la vista autorizada</td></tr>
-<tr><td>5. Rendimiento</td><td>La misma consulta sin índice y con índice</td><td>Unas 4.050 lecturas contra 66</td></tr>
-<tr><td>6. Vistas materializadas</td><td>Plan con joins contra plan de la vista, y diferencia</td><td>0 filas distintas</td></tr>
-<tr><td>7. Respaldo</td><td>Archivos Data Pump y conteo CITARI contra CITARI_RESTORE</td><td>1.500 contra 1.500, 0 tablas distintas</td></tr>
-</table>
-<p>Para mostrar los permisos negados en vivo están los scripts opcionales <code>D3-USR_AUDITOR</code>, <code>D4-USR_DUENO</code> y <code>D5-USR_SUPERADMIN</code>, cada uno en su conexión. La guía completa está en <code>database/oracle/defensa/README.md</code>.</p>
-</section>
-
-<section id="procedimiento">
-<h2>7. Procedimiento paso a paso</h2>
-<ol>
-<li>Descargar el wallet: OCI, Autonomous Database, Database connection, Download wallet.</li>
-<li>Descomprimirlo en <code>.secrets/oracle-wallet/</code>.</li>
-<li>Llenar <code>.secrets/adb.env</code> (ORACLE_ADMIN_PASSWORD, ORACLE_USER, ORACLE_PASSWORD, ORACLE_DSN=citarioracle_tp, ORACLE_SCHEMA, ORACLE_WALLET_PASSWORD).</li>
-<li><code>make adb-ping</code></li>
-<li><code>make adb-init</code></li>
-<li><code>make adb-check</code></li>
-<li><code>make adb-up</code></li>
-<li>Correr los tests (sección 10).</li>
-<li>Entrega final: <code>make adb-entrega-final CONFIRMAR=si</code> y luego <code>make adb-pruebas-final</code> (sección 5).</li>
+<section id="reserva">
+<h2>4. Una reserva, de punta a punta</h2>
+<p>El mejor ejemplo de cómo trabajan juntas las capas es lo que pasa cuando un cliente confirma una reserva.</p>
+<ol class="flow">
+<li><b>El navegador envía la reserva</b>Servicio, sede, bloque elegido y datos del cliente, a <code>POST /api/v1/public/&lt;slug&gt;/bookings</code>.</li>
+<li><b>La API valida la forma y resuelve el negocio</b>Busca el dominio por su slug y llama al repositorio. No decide disponibilidad: eso lo hace la base.</li>
+<li><b>La base valida el negocio</b><code>sp_crear_reservacion</code> comprueba que el dominio esté activo y que el servicio y la sede pertenezcan a ese mismo dominio. Si el cliente es nuevo, lo crea con <code>sp_crear_cliente</code>.</li>
+<li><b>Bloquea el turno</b>Lee el bloque con <code>SELECT … FOR UPDATE</code>: si otro cliente intenta el mismo turno en el mismo instante, espera a que el primero termine. Si el bloque es de otro negocio o ya está ocupado, se rechaza.</li>
+<li><b>Inserta y los triggers completan</b><code>tr_reservaciones_generar_rastreo</code> crea el código de rastreo, <code>tr_reservaciones_auditar_insert</code> escribe en la bitácora y <code>tr_prevenir_doble_reservacion</code> vuelve a comprobar que el bloque no tenga otra reserva activa.</li>
+<li><b>El índice único cierra el paso</b><code>ux_reservaciones_bloque</code> rechaza cualquier segunda fila con el mismo bloque. Si todo pasa, se confirma y la API devuelve el código al cliente.</li>
 </ol>
-<h3>Problemas comunes</h3>
-<table>
-<tr><th>Error</th><th>Causa y solución</th></tr>
-<tr><td>ORA-01017</td><td>Credenciales incorrectas; revisar <code>adb.env</code>.</td></tr>
-<tr><td>ORA-28000</td><td>Cuenta bloqueada; desde ADMIN: <code>ALTER USER x ACCOUNT UNLOCK</code>.</td></tr>
-<tr><td>ORA-12506 / timeout</td><td>La ACL de red de la ADB no incluye tu IP.</td></tr>
-<tr><td>DPY-4011 / wallet password</td><td>Falta <code>ORACLE_WALLET_PASSWORD</code>.</td></tr>
-<tr><td>ORA-01950</td><td>Sin cuota en el tablespace DATA; dar quota a CITARI.</td></tr>
-</table>
+<div class="why"><b>Por qué funciona</b>La doble reserva se impide tres veces, con tres mecanismos distintos: el bloqueo de fila evita la carrera entre dos clientes, el trigger valida la regla aunque alguien escriba sin pasar por el procedimiento, y el índice único es la garantía final que Oracle no deja saltar. Si una capa falla, la siguiente responde. Al cancelar, <code>tr_liberar_bloque_al_cancelar</code> desvincula la reserva y devuelve el turno a la oferta.</div>
 </section>
 
-<section id="requisitos">
-<h2>8. Requisitos del curso y evidencia</h2>
-<table>
-<tr><th>Etapa</th><th>Requisito</th><th>Evidencia</th><th>Estado</th></tr>
-<tr><td>Avance 1</td><td>Contexto, empresa y problema</td><td>docs/overview.md; informe, sección 2</td><td><span class="tag ok">Listo</span></td></tr>
-<tr><td>Avance 1</td><td>ERD y modelo físico</td><td>database/diagrams/MODELO-RELACIONAL.md; <code>api-dev/01-tablas.sql</code></td><td><span class="tag ok">Listo</span></td></tr>
-<tr><td>Avance 1</td><td>Esquema exclusivo en OCI</td><td>Esquema <code>CITARI</code> en la ATP <code>citarioracle</code> (Oracle AI Database 26ai, versión 23.26)</td><td><span class="tag ok">Listo</span></td></tr>
-<tr><td>Avance 1</td><td>3 o más usuarios con rol y perfiles (sesiones, inactividad, recursos)</td><td><code>00-admin/001</code> a <code>003</code>: 2 perfiles (14 parámetros, <code>resource_limit = TRUE</code>), 3 roles, 3 usuarios</td><td><span class="tag ok">Listo</span></td></tr>
-<tr><td>Avance 1</td><td>Tablas con PK, FK, restricciones e índices</td><td><code>api-dev/01-tablas.sql</code>: 24 tablas, 65 índices (PK, UNIQUE y FK)</td><td><span class="tag ok">Listo</span></td></tr>
-<tr><td>Avance 1</td><td>50 a 150 registros por tabla</td><td>1.500 filas: 150 en bloques, reservaciones y códigos; 50 en el resto (<code>02-datos/021</code>)</td><td><span class="tag ok">Listo</span></td></tr>
-<tr><td>Avance 1</td><td>Documentación APA</td><td>Informe del Avance 1 entregado</td><td><span class="tag ok">Listo</span></td></tr>
-<tr><td>Final</td><td>Permisos por usuario y auditoría (Unified Auditing)</td><td><code>00-admin/004</code> (matriz por rol, mínimo privilegio) y <code>005</code> (4 políticas <code>POL_CITARI_*</code>); pruebas <code>006a-c</code></td><td><span class="tag ok">Listo</span> <span class="tag wip">faltan capturas de consola</span></td></tr>
-<tr><td>Final</td><td>Encriptación de datos sensibles</td><td>TDE AES256 de ADB verificado; columna cifrada AES-256 con llave en <code>CITARI_SEC</code>; Data Redaction para el auditor (<code>03-seguridad/</code>); 7 pruebas</td><td><span class="tag ok">Listo</span></td></tr>
-<tr><td>Final</td><td>Plan de respaldo y recuperación</td><td>Plan con RPO/RTO; Data Pump exportado y restaurado en <code>CITARI_RESTORE</code> con conteos iguales (<code>05-respaldos-mv/052-053</code>)</td><td><span class="tag ok">Listo</span> <span class="tag wip">faltan capturas de consola</span></td></tr>
-<tr><td>Final</td><td>Vistas materializadas y desnormalización</td><td>2 MV con refresco y comparación de lecturas (<code>051</code>); MV como desnormalización controlada</td><td><span class="tag ok">Listo</span></td></tr>
-<tr><td>Final</td><td>Plan de monitoreo</td><td>Disponibilidad, desempeño y capacidad con umbrales (<code>04-monitoreo/041</code>, plan en informe)</td><td><span class="tag ok">Listo</span> <span class="tag wip">faltan capturas de consola</span></td></tr>
-<tr><td>Final</td><td>Consultas optimizadas (antes y después)</td><td>Listado de reservas: 4.053 → 67 lecturas lógicas; disponibilidad: sin mejora relevante, documentado (<code>042-043</code>)</td><td><span class="tag ok">Listo</span></td></tr>
-<tr><td>Final</td><td>Informe técnico</td><td>Word con formato APA (fuera del repo); textos fuente en <code>docs/oracle/informe-final/</code></td><td><span class="tag ok">Listo</span></td></tr>
-<tr><td>Soporte</td><td>Infraestructura Docker + ADB y esquema de la app</td><td>docker-compose.adb.yml, Makefile, api-dev/</td><td><span class="tag ok">Listo</span></td></tr>
-</table>
-</section>
-
-<section id="multiagente">
-<h2>9. Desarrollo multi-agente y tokenomics</h2>
-<p>Un orquestador (Opus, sesión principal) piensa, divide, revisa e integra. Los agentes ejecutan con archivos disjuntos, brief común, DoD verificable y reporte de 5 líneas o menos. Los commits solo los hace el desarrollador humano.</p>
+<section id="datos">
+<h2>5. El modelo de datos</h2>
+<p>24 tablas normalizadas, organizadas alrededor del <b>dominio</b>: el negocio. Las tablas operativas llevan <code>dominio_id</code>, y es lo que separa a un negocio de otro.</p>
 <figure>
-<svg viewBox="0 0 960 300" role="img" aria-label="Olas del desarrollo multi-agente">
-<defs><marker id="b" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#1b1f24"/></marker></defs>
-<rect class="boxf" x="10" y="110" width="150" height="70" rx="8"/><text class="tb" x="85" y="140" text-anchor="middle">Orquestador</text><text class="ts" x="85" y="160" text-anchor="middle">inventario + brief</text>
-<rect class="box" x="260" y="20" width="200" height="50" rx="8"/><text class="t" x="360" y="50" text-anchor="middle">Orquestador: loader + compose</text>
-<rect class="box" x="260" y="90" width="200" height="50" rx="8"/><text class="t" x="360" y="120" text-anchor="middle">Agente: sitio Pages</text>
-<rect class="box" x="260" y="160" width="200" height="50" rx="8"/><text class="t" x="360" y="190" text-anchor="middle">Agente: runbook infra</text>
-<rect class="box" x="260" y="230" width="200" height="50" rx="8"/><text class="t" x="360" y="260" text-anchor="middle">Agente: doc tokenomics</text>
-<text class="ts" x="360" y="14" text-anchor="middle">Ola 2: ejecución en paralelo</text>
-<rect class="boxf" x="560" y="110" width="150" height="70" rx="8"/><text class="tb" x="635" y="140" text-anchor="middle">Verificación</text><text class="ts" x="635" y="160" text-anchor="middle">DoD + revisión</text>
-<rect class="boxf" x="770" y="110" width="170" height="70" rx="8"/><text class="tb" x="855" y="140" text-anchor="middle">Corrección y entrega</text><text class="ts" x="855" y="160" text-anchor="middle">SendMessage al mismo agente</text>
-<path class="ar" marker-end="url(#b)" d="M160,145 H210 V45 H260"/><path class="ar" marker-end="url(#b)" d="M160,145 H210 V115 H260"/><path class="ar" marker-end="url(#b)" d="M160,145 H210 V185 H260"/><path class="ar" marker-end="url(#b)" d="M160,145 H210 V255 H260"/>
-<path class="ar" marker-end="url(#b)" d="M460,45 H510 V145 H560"/><path class="ar" marker-end="url(#b)" d="M460,115 H510 V145"/><path class="ar" marker-end="url(#b)" d="M460,185 H510 V145"/><path class="ar" marker-end="url(#b)" d="M460,255 H510 V145"/>
-<path class="ar" marker-end="url(#b)" d="M710,145 H770"/>
+<svg viewBox="0 0 980 400" role="img" aria-label="Grupos de tablas alrededor del dominio">
+<defs><marker id="m" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#1b1f24"/></marker></defs>
+<rect class="boxf" x="390" y="160" width="200" height="80" rx="10"/><text class="tb" x="490" y="192" text-anchor="middle">dominios</text><text class="ts" x="490" y="212" text-anchor="middle">el negocio (tenant)</text><text class="ts" x="490" y="228" text-anchor="middle">+ correos, teléfonos</text>
+<rect class="box" x="30" y="30" width="230" height="64" rx="8"/><text class="tb" x="145" y="56" text-anchor="middle">Catálogos</text><text class="ts" x="145" y="76" text-anchor="middle">tipos, estados, direcciones</text>
+<rect class="box" x="375" y="30" width="230" height="64" rx="8"/><text class="tb" x="490" y="56" text-anchor="middle">Dueños</text><text class="ts" x="490" y="76" text-anchor="middle">duenos_de_dominios + contacto</text>
+<rect class="box" x="720" y="30" width="230" height="64" rx="8"/><text class="tb" x="835" y="56" text-anchor="middle">Plataforma</text><text class="ts" x="835" y="76" text-anchor="middle">superadmins + correos</text>
+<rect class="box" x="30" y="168" width="230" height="64" rx="8"/><text class="tb" x="145" y="194" text-anchor="middle">Servicios</text><text class="ts" x="145" y="214" text-anchor="middle">categorías y servicios</text>
+<rect class="box" x="720" y="168" width="230" height="64" rx="8"/><text class="tb" x="835" y="194" text-anchor="middle">Clientes</text><text class="ts" x="835" y="214" text-anchor="middle">clientes + correos, teléfonos</text>
+<rect class="box" x="30" y="306" width="230" height="64" rx="8"/><text class="tb" x="145" y="332" text-anchor="middle">Sedes y agenda</text><text class="ts" x="145" y="352" text-anchor="middle">localidades, horarios, bloques</text>
+<rect class="boxf" x="375" y="306" width="230" height="64" rx="8"/><text class="tb" x="490" y="332" text-anchor="middle">Reservaciones</text><text class="ts" x="490" y="352" text-anchor="middle">+ códigos de rastreo</text>
+<rect class="box" x="720" y="306" width="230" height="64" rx="8"/><text class="tb" x="835" y="332" text-anchor="middle">Bitácora</text><text class="ts" x="835" y="352" text-anchor="middle">registros</text>
+<path class="ar" marker-end="url(#m)" d="M260,62 H330 V185 H390"/>
+<path class="ar" marker-end="url(#m)" d="M490,160 V94"/>
+<path class="ar" marker-end="url(#m)" d="M390,200 H260"/>
+<path class="ar" marker-end="url(#m)" d="M590,200 H720"/>
+<path class="ar" marker-end="url(#m)" d="M430,240 V270 H145 V306"/>
+<path class="ar" marker-end="url(#m)" d="M490,240 V306"/>
+<path class="ar" marker-end="url(#m)" d="M145,232 V255 H400 V306" stroke-dasharray="5 4"/>
+<path class="ar" marker-end="url(#m)" d="M835,232 V270 H580 V306" stroke-dasharray="5 4"/>
+<path class="ar" marker-end="url(#m)" d="M605,338 H720" stroke-dasharray="5 4"/>
 </svg>
 </figure>
-<p>Olas: 0 inventario, 1 contrato (brief), 2 ejecución paralela, 3 verificación, 4 corrección con SendMessage al mismo agente, 5 entrega.</p>
-<h3>Matriz de modelos</h3>
-<table>
-<tr><th>Tarea</th><th>Modelo</th><th>Por qué</th></tr>
-<tr><td>Mecánica con pasos exactos (mover, renombrar, correr tests, runbooks desde brief)</td><td>Haiku</td><td>El más barato por token; alcanza si no hay que decidir</td></tr>
-<tr><td>Búsqueda e inventario de solo lectura</td><td>Haiku (Explore)</td><td>Lectura acotada</td></tr>
-<tr><td>Redacción con fuente clara, port de código con contrato, UI</td><td>Sonnet</td><td>Calidad/costo</td></tr>
-<tr><td>Diseño, concurrencia, seguridad, integración final</td><td>Opus (orquestador)</td><td>Pocas veces y con alcance acotado</td></tr>
-</table>
-<h3>Datos medidos (18 agentes)</h3>
-<ul>
-<li>Piso aproximado de 25k tokens por agente.</li>
-<li>Haiku: 24-25k en tareas mecánicas. Sonnet: 40-90k en redacción y código.</li>
-<li>Tareas de más de 150k (suites E2E, demo) debieron partirse.</li>
-</ul>
-<h3>Reglas de recalibración</h3>
-<ul>
-<li>Si un agente pasa de 60k tokens, partir la tarea.</li>
-<li>Si Haiku falla 2 veces en un tipo de tarea, subir a Sonnet.</li>
-<li>Si Sonnet usó menos de 4 tool uses en algo mecánico, la próxima va con Haiku.</li>
-</ul>
-<h3>Precisión de costos</h3>
-<p>El precio es lineal por token; no existe un umbral gratis. Haiku es el más barato por token, por eso conviene para tareas con poco contexto (menos de unos 100k tokens) y pasos exactos.</p>
+<p>Líneas continuas: el dominio es dueño de ese grupo y los catálogos lo clasifican. Punteadas: la reserva une un servicio, una sede (por su bloque) y un cliente, y cada cambio deja rastro en la bitácora.</p>
+<div class="two">
+<div>
+<h3>Escribir con procedimientos, leer con vistas</h3>
+<p>Las escrituras importantes pasan por 13 procedimientos (<code>sp_crear_reservacion</code>, <code>sp_cancelar_reservacion</code>, <code>sp_reagendar_reservacion</code>, <code>sp_activar_dominio</code>…). Las lecturas usan 7 vistas (<code>v_detalle_reservaciones</code>, <code>v_agenda_diaria</code>, <code>v_dashboard_dominio</code>…). Así la regla vive en un solo lugar y la API no repite lógica.</p>
+</div>
+<div>
+<h3>Los triggers hacen lo que nadie debe olvidar</h3>
+<p>Generar el código de rastreo, auditar altas y cambios de reservas, actualizar las fechas de modificación, prevenir la doble reserva y liberar el turno al cancelar. Son automáticos: ninguna ruta de la aplicación puede saltarlos.</p>
+</div>
+</div>
+<div class="why"><b>Por qué funciona</b>Cada consulta del dueño filtra por el <code>dominio_id</code> que viene dentro de su token, nunca por uno que mande el navegador. Y la base comprueba en cada procedimiento que servicio, sede, bloque y cliente pertenezcan al mismo dominio: aunque la API se equivocara, la base no mezcla negocios al escribir.</div>
 </section>
 
-<section id="testing">
-<h2>10. Testing</h2>
+<section id="seguridad">
+<h2>6. Seguridad en capas</h2>
+<p>Ninguna medida sola protege los datos. Citari apila cinco capas: quien pasa una, encuentra la siguiente.</p>
 <figure>
-<svg viewBox="0 0 640 260" role="img" aria-label="Pirámide de testing">
-<polygon points="320,10 440,80 200,80" class="boxf"/><text class="tb" x="320" y="62" text-anchor="middle">UI</text>
-<polygon points="200,80 440,80 500,150 140,150" class="boxf"/><text class="tb" x="320" y="120" text-anchor="middle">E2E API</text>
-<polygon points="140,150 500,150 560,220 80,220" class="boxf"/><text class="tb" x="320" y="190" text-anchor="middle">Unit</text>
-<text class="t" x="460" y="50">Playwright, 10 specs</text><text class="t" x="520" y="118">pytest caja negra</text><text class="t" x="580" y="188">pytest</text>
+<svg viewBox="0 0 980 330" role="img" aria-label="Capas de seguridad">
+<rect class="boxf" x="10" y="10" width="960" height="54" rx="8"/><text class="tb" x="30" y="43">Red</text><text class="t" x="200" y="43">TCPS con mTLS: sin el wallet no hay conexión posible</text>
+<rect class="box" x="10" y="74" width="960" height="54" rx="8"/><text class="tb" x="30" y="107">Identidad</text><text class="t" x="200" y="107">Perfiles: bloqueo al tercer intento fallido, contraseñas verificadas, límite de sesiones e inactividad</text>
+<rect class="boxf" x="10" y="138" width="960" height="54" rx="8"/><text class="tb" x="30" y="171">Autorización</text><text class="t" x="200" y="171">Tres roles con mínimo privilegio: superadmin, dueño y auditor</text>
+<rect class="box" x="10" y="202" width="960" height="54" rx="8"/><text class="tb" x="30" y="235">Datos</text><text class="t" x="200" y="235">TDE en disco, bcrypt en contraseñas, AES-256 en el documento, redacción para el auditor</text>
+<rect class="boxf" x="10" y="266" width="960" height="54" rx="8"/><text class="tb" x="30" y="299">Evidencia</text><text class="t" x="200" y="299">Unified Auditing: 4 políticas registran lo permitido y lo negado</text>
 </svg>
 </figure>
-<table>
-<tr><th>Nivel</th><th>Herramienta</th><th>Ubicación</th><th>Comando</th></tr>
-<tr><td>Unit</td><td>pytest</td><td>apps/api</td><td><code>make test-unit</code></td></tr>
-<tr><td>E2E API</td><td>pytest contra la API</td><td>tests/e2e</td><td><code>make test-e2e-adb</code></td></tr>
-<tr><td>UI</td><td>Playwright, 10 specs del user journey</td><td>tests/ui-e2e</td><td><code>npx playwright test</code></td></tr>
-</table>
-<h3>Resultados contra la ADB <code>citarioracle</code> (2026-12-07)</h3>
-<table>
-<tr><th>Verificación</th><th>Resultado</th></tr>
-<tr><td><code>make adb-check</code></td><td>24 tablas × 50 filas; 146 objetos (6 funciones, 13 procedimientos, 7 vistas, 7 triggers, 65 índices, 24 secuencias), 0 inválidos</td></tr>
-<tr><td><code>make adb-entrega-final</code> (2026-12-08)</td><td>17 pasos sin error; 1.500 filas; 7 funciones, 13 procedimientos, 10 vistas, 2 MV, 7 triggers, 80 índices; 0 inválidos; restauración 1.500 = 1.500</td></tr>
-<tr><td>Unit (pytest)</td><td>154 / 154</td></tr>
-<tr><td>E2E API (pytest)</td><td>118 / 118 en 3 corridas seguidas</td></tr>
-<tr><td>UI (Playwright)</td><td>10 / 10 en 3 de las últimas 4 corridas</td></tr>
-</table>
-<h3>Lo que destapó la latencia de OCI</h3>
+<div class="scroll"><table>
+<tr><th>Usuario</th><th>Rol</th><th>Puede</th><th>No puede</th></tr>
+<tr><td><code>USR_SUPERADMIN</code></td><td>ROL_SUPERADMIN</td><td>Leer y escribir todas las tablas, descifrar documentos, ver datos personales completos</td><td>Crear o administrar usuarios: administra el negocio, no la base</td></tr>
+<tr><td><code>USR_DUENO</code></td><td>ROL_DUENO_DOMINIO</td><td>Operar clientes, servicios, sedes, horarios, bloques y reservas</td><td>Escribir catálogos; ver superadmins, dueños o la bitácora</td></tr>
+<tr><td><code>USR_AUDITOR</code></td><td>ROL_AUDITOR + AUDIT_VIEWER</td><td>Leer los datos del negocio y la pista de auditoría</td><td>Escribir, ver hashes de contraseñas, descifrar; ve correos y teléfonos enmascarados</td></tr>
+<tr><td><code>CITARI_SEC</code></td><td>sin login</td><td colspan="2">Guarda la llave AES-256 y el paquete <code>PKG_CIFRADO</code>. Nadie inicia sesión con él; solo CITARI y ROL_SUPERADMIN pueden ejecutar el paquete.</td></tr>
+</table></div>
+<div class="why"><b>Por qué funciona</b>Las capas se apoyan entre sí. La redacción se activa por el rol (<code>ROL_AUDITOR</code>), así que depende de que la autorización esté bien hecha. El cifrado de columna sirve porque la llave está en otro esquema: llevarse la tabla no da la llave. Y la auditoría registra también los intentos negados: el usuario ve "la tabla no existe", pero la bitácora guarda la causa real (código 2004, violación de seguridad).</div>
+<h3>Qué audita cada política</h3>
+<div class="scroll"><table>
+<tr><th>Política</th><th>Registra</th><th>Para detectar</th></tr>
+<tr><td><code>POL_CITARI_LOGON_FALLIDOS</code></td><td>Inicios de sesión fallidos</td><td>Adivinación de contraseñas, cuentas por bloquearse</td></tr>
+<tr><td><code>POL_CITARI_DDL_TABLAS</code></td><td>Crear, alterar o borrar tablas</td><td>Cambios de estructura no planificados</td></tr>
+<tr><td><code>POL_CITARI_PRIVILEGIOS</code></td><td>Uso de privilegios de sistema</td><td>Escalamiento de permisos</td></tr>
+<tr><td><code>POL_CITARI_ACCESO_SENSIBLE</code></td><td>Lecturas y cambios en superadmins, dueños y bitácora (excepto los de CITARI)</td><td>Accesos a datos sensibles fuera de la aplicación</td></tr>
+</table></div>
+</section>
+
+<section id="operacion">
+<h2>7. Monitoreo y rendimiento</h2>
+<p>El plan mira tres cosas: que la base esté disponible, que responda rápido y que tenga espacio. Cada métrica tiene un umbral, una frecuencia y alguien que actúa.</p>
+<div class="scroll"><table>
+<tr><th>Eje</th><th>Qué se mide</th><th>Umbral</th><th>Qué se hace</th></tr>
+<tr><td>Disponibilidad</td><td>Logins fallidos en la pista de auditoría</td><td>3 fallos de un usuario en una hora (igual al bloqueo del perfil)</td><td>El auditor identifica el origen; se desbloquea o se rota la contraseña</td></tr>
+<tr><td>Desempeño</td><td>CPU del servicio (métrica de OCI, Performance Hub)</td><td>Más de 80 % sostenido 15 minutos</td><td>Identificar las sentencias de mayor CPU; optimizar o ampliar ECPU</td></tr>
+<tr><td>Desempeño</td><td>Sentencias más costosas (<code>v$sql</code>)</td><td>Más de 1.000 lecturas lógicas o 100 ms por ejecución</td><td>Ver el plan real, proponer índice o reescritura y medirla antes de aplicarla</td></tr>
+<tr><td>Capacidad</td><td>Almacenamiento usado frente al aprovisionado</td><td>Revisión al 70 %, acción al 85 %</td><td>Ampliar en caliente desde la consola, con anticipación</td></tr>
+<tr><td>Capacidad</td><td>Sesiones frente al límite</td><td>80 % de <code>SESSIONS</code> (120 de 150) o el límite por usuario del perfil</td><td>Cerrar sesiones ociosas; revisar el tamaño del pool de la API</td></tr>
+</table></div>
+<h3>Del síntoma a la mejora, con evidencia</h3>
+<ol class="flow">
+<li><b>El monitoreo encuentra la consulta</b>El listado de reservas de la API es la que más lee cuando un negocio acumula reservas.</li>
+<li><b>Se reproduce con volumen</b>Copias <code>PERF_</code> de 100.000 filas, para medir sin tocar los datos reales.</li>
+<li><b>Se mide el plan real</b>Con <code>GATHER_PLAN_STATISTICS</code> y <code>DBMS_XPLAN.DISPLAY_CURSOR</code>: lee todo el negocio y ordena (<code>WINDOW SORT</code>), 4.053 lecturas.</li>
+<li><b>Se diseña el índice</b><code>(dominio_id, fecha_inicio DESC, reserva_id DESC)</code>: las columnas del filtro y del orden, en ese orden.</li>
+<li><b>Se vuelve a medir</b>Oracle recorre el índice ya ordenado, lee 20 filas y se detiene (<code>WINDOW NOSORT STOPKEY</code>): 67 lecturas.</li>
+</ol>
+<div class="why"><b>Por qué funciona</b>No se optimiza por intuición: se mide antes y después con el plan real. En la otra consulta analizada (disponibilidad) la mejora fue de 18 % y no justificaba cambiar el código, y así se documentó. Saber cuándo no optimizar también es parte del método.</div>
+</section>
+
+<section id="continuidad">
+<h2>8. Respaldos y reportes</h2>
+<div class="two">
+<div>
+<h3>Cuatro niveles de respaldo</h3>
+<div class="scroll"><table>
+<tr><th>Nivel</th><th>Cubre</th><th>Cuándo</th></tr>
+<tr><td>Automático de ADB</td><td>Toda la base</td><td>Lo hace Oracle; frecuencia y retención según la consola</td></tr>
+<tr><td>Manual</td><td>Toda la base en un instante</td><td>Antes de cada entrega o cambio de esquema</td></tr>
+<tr><td>Data Pump cifrado</td><td>El esquema CITARI, portable</td><td>Diario (propuesto) y antes de entregar</td></tr>
+<tr><td>Clon a un punto en el tiempo</td><td>Copia para probar</td><td>A demanda</td></tr>
+</table></div>
+<p><b>Objetivos:</b> perder como máximo 24 horas de datos (RPO) y volver a operar en menos de 4 horas (RTO).</p>
+</div>
+<div>
+<h3>Probado, no solo planeado</h3>
+<p>El export de Data Pump se importó en <code>CITARI_RESTORE</code> y las 24 tablas cuadraron: 1.500 filas contra 1.500. Después se borraron 100 filas de una tabla en la copia y se recuperó sola desde el archivo. La copia queda bloqueada: es evidencia, no un sistema en uso.</p>
+<h3>Reportes precalculados</h3>
+<p>Dos vistas materializadas (reservas por negocio, estado y mes; servicios más pedidos) guardan el resultado de los joins y se refrescan a pedido. El reporte pasa de costo 7 a costo 2 en el plan y da exactamente lo mismo que las tablas.</p>
+</div>
+</div>
+<div class="why"><b>Por qué funciona</b>Un respaldo vale lo que vale su restauración, y por eso se restauró y se comparó tabla por tabla. Las vistas materializadas son desnormalización controlada: el modelo sigue normalizado para escribir sin errores, y los reportes leen una copia lista.</div>
+</section>
+
+<section id="relaciones">
+<h2>9. Cómo encajan las piezas</h2>
+<p>Las funciones de la entrega final no son independientes. Cada una apoya a otra:</p>
+<div class="scroll"><table>
+<tr><th>Pieza</th><th>Se apoya en</th><th>Habilita</th></tr>
+<tr><td>Roles con mínimo privilegio</td><td>Perfiles (identidad confiable)</td><td>Redacción por rol, acceso al paquete de cifrado, auditoría con sentido</td></tr>
+<tr><td>Auditoría unificada</td><td>Usuarios separados por función</td><td>El eje de disponibilidad del monitoreo (logins fallidos) y la investigación de incidentes</td></tr>
+<tr><td>Cifrado de columna</td><td>Esquema CITARI_SEC sin login y el grant al rol superadmin</td><td>Guardar documentos de identidad sin exponerlos ni al auditor ni en una tabla robada</td></tr>
+<tr><td>Redacción</td><td>El rol ROL_AUDITOR</td><td>Que el auditor revise el negocio sin ver datos personales</td></tr>
+<tr><td>Monitoreo</td><td><code>v$sql</code>, <code>v$session</code>, segmentos y la pista de auditoría</td><td>Encontrar la consulta a optimizar y anticipar falta de espacio o sesiones</td></tr>
+<tr><td>Índice optimizado</td><td>La medición con copias PERF_</td><td>Listados rápidos aunque un negocio crezca a miles de reservas</td></tr>
+<tr><td>Data Pump y restauración</td><td>Export cifrado (<code>ENCRYPTION=ALL</code>)</td><td>Recuperar el esquema o una sola tabla, y probarlo sin tocar los datos reales</td></tr>
+<tr><td>Vistas materializadas</td><td>El modelo normalizado</td><td>Reportes baratos, que no compiten con las reservas en línea</td></tr>
+</table></div>
+</section>
+
+<section id="infra">
+<h2>10. Infraestructura</h2>
+<div class="two">
+<div>
+<h3>Servicios de Docker</h3>
+<div class="scroll"><table>
+<tr><th>Servicio</th><th>Función</th></tr>
+<tr><td><code>web</code></td><td>Next.js en el puerto 3000</td></tr>
+<tr><td><code>api</code></td><td>FastAPI en 8000 (o el <code>API_PORT</code> de <code>.env</code>). Monta el wallet y lee las credenciales de <code>.secrets/adb.env</code></td></tr>
+<tr><td><code>adb-init</code></td><td>Imagen oficial de SQLcl. Crea CITARI, carga el esquema y corre cualquier script como el usuario que se indique</td></tr>
+</table></div>
+<p>No hay base local: todo apunta a la ADB <code>citarioracle</code> en OCI.</p>
+</div>
+<div>
+<h3>Secretos</h3>
 <ul>
-<li><strong>Bug real corregido:</strong> el frontend cerraba la sesión si <code>/auth/me</code> fallaba por cualquier motivo (incluso un fetch abortado al navegar). Ahora solo un 401 la invalida.</li>
-<li>Tres pruebas ajustadas al comportamiento correcto (404 en slug inexistente, redirección anticipada por sesión vencida, paginación con espera).</li>
+<li>El wallet va en <code>.secrets/oracle-wallet/</code> y las contraseñas en <code>.secrets/adb.env</code>. Ninguno entra a git; hay una plantilla en <code>.secrets.example/</code>.</li>
+<li>Si no se tiene la contraseña del wallet, <code>make adb-wallet-pem</code> genera un PEM sin contraseña a partir del auto-login.</li>
+<li>La API usa la cuenta CITARI; ADMIN solo lo usa el cargador.</li>
 </ul>
-<h3>Listo para testing</h3>
-<ul>
-<li>&#9745; <code>make adb-ping</code> conecta</li>
-<li>&#9745; <code>make adb-init</code> terminó sin errores (3 min 10 s)</li>
-<li>&#9745; <code>make adb-check</code>: conteos correctos y 0 objetos inválidos</li>
-<li>&#9745; <code>make adb-up</code>: <code>/ready</code> responde 200</li>
-<li>&#9745; Frontend y API responden</li>
-<li>&#9745; Wallet y <code>adb.env</code> fuera de git</li>
-</ul>
+</div>
+</div>
+<h3>Levantar todo</h3>
+<ol class="flow">
+<li><b>Descargar el wallet</b>OCI → Autonomous Database → Database connection → Download wallet. Descomprimirlo en <code>.secrets/oracle-wallet/</code>.</li>
+<li><b>Llenar <code>.secrets/adb.env</code></b>Contraseñas de ADMIN, CITARI y los tres USR_*, y <code>ORACLE_DSN=citarioracle_tp</code>.</li>
+<li><b>Probar la conexión</b><code>make adb-ping</code></li>
+<li><b>Construir la base de la entrega</b><code>make adb-entrega-final CONFIRMAR=si</code> (unos 10 minutos, 17 pasos)</li>
+<li><b>Levantar la aplicación</b><code>make adb-up</code> y abrir <code>http://localhost:3000</code></li>
+</ol>
+</section>
+
+<section id="procedimientos">
+<h2>11. Scripts y procedimientos</h2>
+<p>Todo vive en <code>database/oracle/</code> y se corre con <code>make adb-sql AS=&lt;usuario&gt; FILE=&lt;ruta&gt;</code>. <code>make adb-entrega-final</code> los corre en este orden:</p>
+<div class="scroll"><table>
+<tr><th>Paso</th><th>Script</th><th>Como</th><th>Qué deja listo</th><th>Cómo se verifica</th></tr>
+<tr><td>0</td><td><code>api-dev/01-06</code> (vía <code>adb-init</code>)</td><td>ADMIN, CITARI</td><td>Usuario CITARI, 24 tablas, datos base, funciones, vistas, procedimientos, triggers</td><td><code>make adb-check</code>: 0 inválidos</td></tr>
+<tr><td>1</td><td><code>02-datos/021-ampliar-a-1500.sql</code></td><td>CITARI</td><td>100 bloques y 100 reservas más: 1.500 filas</td><td>Conteos al final del script</td></tr>
+<tr><td>2–6</td><td><code>00-admin/001-005</code></td><td>ADMIN</td><td>Perfiles, roles, usuarios, grants por tabla, 4 políticas de auditoría</td><td><code>make adb-pruebas-final</code> (006a-c, 007)</td></tr>
+<tr><td>7–10</td><td><code>03-seguridad/031, 031b, 031c, 033</code></td><td>ADMIN, CITARI</td><td>CITARI_SEC con la llave, columna cifrada, vista de descifrado, redacción</td><td>Pruebas 032a-d en <code>adb-pruebas-final</code></td></tr>
+<tr><td>11</td><td><code>05-respaldos-mv/051</code></td><td>CITARI</td><td>Dos vistas materializadas</td><td>Diferencia MINUS = 0</td></tr>
+<tr><td>12–14</td><td><code>04-monitoreo/042, 043, 041</code></td><td>CITARI, ADMIN</td><td>Copias PERF_, índice medido, consultas de monitoreo</td><td>Buffers antes y después en la salida</td></tr>
+<tr><td>15</td><td><code>99-recompilar-y-verificar.sql</code></td><td>CITARI</td><td>Recompila el esquema</td><td>1.500 filas y 0 inválidos</td></tr>
+<tr><td>16–17</td><td><code>05-respaldos-mv/052, 053</code></td><td>ADMIN</td><td>Export Data Pump cifrado e import en CITARI_RESTORE</td><td>Conteos iguales tabla por tabla</td></tr>
+</table></div>
+<h3>Procedimientos de operación</h3>
+<div class="scroll"><table>
+<tr><th>Situación</th><th>Qué hacer</th></tr>
+<tr><td>Reconstruir la base de la entrega</td><td><code>make adb-entrega-final CONFIRMAR=si</code>, luego <code>make adb-pruebas-final</code></td></tr>
+<tr><td>Revisar la salud de la base</td><td><code>make adb-sql AS=ADMIN FILE=04-monitoreo/041-consultas-monitoreo.sql</code> y Performance Hub en la consola</td></tr>
+<tr><td>Una cuenta quedó bloqueada (ORA-28000)</td><td>Como ADMIN: <code>ALTER USER usr_dueno ACCOUNT UNLOCK;</code> y revisar en la auditoría de dónde vinieron los intentos</td></tr>
+<tr><td>Una consulta se volvió lenta</td><td>Ubicarla en <code>v$sql</code>, sacar su plan con <code>DBMS_XPLAN</code>, probar el cambio sobre las copias PERF_ y medir antes de aplicarlo</td></tr>
+<tr><td>Se perdió una tabla</td><td>Reimportarla desde el dump con Data Pump (<code>TABLE_EXISTS_ACTION=REPLACE</code>), como en <code>053</code></td></tr>
+<tr><td>Se perdió la base</td><td>Restaurar desde el respaldo automático o crear un clon a un punto en el tiempo desde la consola de OCI</td></tr>
+<tr><td>Los reportes muestran datos viejos</td><td><code>EXEC DBMS_MVIEW.REFRESH('MV_RESERVAS_DOMINIO_ESTADO_MES', 'C');</code></td></tr>
+<tr><td>Presentar la defensa</td><td>SQL Developer, conexión ADMIN, abrir <code>defensa/DEFENSA-ADMIN.sql</code> y F5. Guía en <code>defensa/README.md</code></td></tr>
+</table></div>
+</section>
+
+<section id="estrategia">
+<h2>12. Decisiones y siguientes pasos</h2>
+<h3>Por qué Oracle Autonomous Database</h3>
+<p>Un negocio pequeño no puede pagar un DBA. ADB cifra el disco, respalda, aplica parches y escala sola; el equipo se concentra en el modelo, las reglas y la seguridad del producto. Las reglas críticas en PL/SQL hacen que la integridad no dependa de una sola aplicación: mañana puede haber una app móvil o una integración, y las reglas siguen valiendo.</p>
+<h3>Lo que sabemos que falta</h3>
+<div class="scroll"><table>
+<tr><th>Hoy</th><th>Riesgo</th><th>Siguiente paso</th></tr>
+<tr><td><code>USR_DUENO</code> es una cuenta técnica compartida; el aislamiento de lecturas entre negocios lo hace la API con el token</td><td>Un error en la API podría mostrar datos de otro negocio</td><td>Virtual Private Database: que Oracle agregue el filtro por <code>dominio_id</code> a cada consulta según la sesión</td></tr>
+<tr><td>El dump de Data Pump queda en <code>DATA_PUMP_DIR</code>, dentro de la misma base</td><td>Si se pierde la instancia, se pierde también ese respaldo</td><td>Copiarlo a Object Storage en otra región con <code>DBMS_CLOUD</code></td></tr>
+<tr><td>Los umbrales se revisan con consultas</td><td>Alguien tiene que acordarse de mirarlos</td><td>Alarmas de OCI Monitoring con notificación</td></tr>
+<tr><td>Las vistas materializadas se refrescan a pedido</td><td>Un reporte puede quedar desactualizado</td><td>Refresco programado con <code>DBMS_SCHEDULER</code> fuera del horario de atención</td></tr>
+</table></div>
+<div class="why"><b>La idea central</b>Citari no solo agenda citas: garantiza que un turno no se reserve dos veces, que los datos de los clientes estén protegidos aunque se filtre una tabla, que cada acceso quede registrado y que el negocio se pueda recuperar. Eso es lo que un negocio pequeño no puede construir solo, y lo que la plataforma le da desde el primer día.</div>
 </section>
 
 </main>
